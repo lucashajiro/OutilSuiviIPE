@@ -2,7 +2,7 @@
 
 Extension Chrome pour **construire et suivre des Indicateurs de Performance Énergétique (IPE)** à partir des données du dashboard Smart Impulse ou d'un fichier CSV : corrélations, modèle de régression (situation énergétique de référence, SER), puis suivi réel vs attendu et calcul des économies.
 
-Version actuelle : **0.11.1** (prototype). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
+Version actuelle : **0.12.0** (prototype). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
 
 ## Installation
 
@@ -27,7 +27,7 @@ Pour passer de la v0.9 (sans bouton) à la v0.10, il faut faire la mise à jour 
 
 Après une modification du code, cliquer sur la flèche circulaire de l'extension dans `chrome://extensions` pour la recharger. Le numéro de version affiché sous le menu latéral permet de vérifier que la bonne version est chargée.
 
-Avant de publier, vérifier que les scripts se chargent sans erreur (Node.js requis) :
+Avant de publier, vérifier que les scripts se chargent sans erreur et que le calcul des économies donne les valeurs attendues sur des cas connus (Node.js requis) :
 
 ```
 node tools/smoke-test.js "Outil suivi des IPEs"
@@ -62,7 +62,8 @@ Date;Chauffage;Éclairage;DJU chauffage
 | **Données** | Import, rôle des colonnes, exclusion de périodes, consommations combinées (ex. chauffage + ventilation = CVC). Les jours ouvrés, non ouvrés et calendaires et les heures d'ouverture sont calculés automatiquement, jours fériés du pays compris. |
 | **Corrélations** | Matrice des R² entre consommations et variables. Nuage de points lié au graphique temporel, régression linéaire, à seuil ou quadratique, exclusion de points, filtre k × RMSE. |
 | **Modèle & SER** | Régression multiple sur la période de référence, avec t de Student, p-value, RMSE, CV(RMSE), NMBE et test F. Facteurs non linéaires (seuil `max(0, X − s)` et `X²`). Test de toutes les combinaisons. Validation selon IPMVP, ISO 50001/50006 ou ASHRAE Guideline 14. Enregistrement de l'IPE. |
-| **Suivi** | Comparaison réel vs attendu sur une période de suivi, économies par période et cumulées, incertitude à 95 %, alerte d'extrapolation. Export CSV (format Excel français) et export/import des IPE en JSON. |
+| **Suivi** | Comparaison réel vs attendu sur une période de suivi, économies par période et cumulées, incertitude à 95 %, alerte d'extrapolation. Export CSV (format Excel français) et export/import des IPE et des actions en JSON. |
+| **Actions** | Économies d'une action de performance énergétique : IPE de référence (situation avant travaux), période de travaux exclue du calcul, période de suivi, économies mesurées ± incertitude, valeurs annuelles, comparaison aux économies prévues, économies en € et temps de retour. Contrôles de cohérence des périodes. Export CSV. |
 
 Unités disponibles : kWh, kWh/m², €, €/m², kgCO₂e, kgCO₂e/m².
 
@@ -78,6 +79,7 @@ Tout le code est dans [`Outil suivi des IPEs/`](Outil%20suivi%20des%20IPEs/). C'
 | `app.html`, `css/app.css` | Interface |
 | `js/app.js` | Logique de l'interface (import, onglets, graphiques, stockage) |
 | `js/stats.js` | Moteur de calcul : régressions, corrélations, statistiques, jours ouvrés |
+| `js/savings.js` | Calcul des économies : réel vs attendu, incertitude, périodes d'une action (référence, travaux, suivi), prévu vs mesuré |
 | `js/sample.js` | Jeu de données d'exemple |
 | `js/update.js` | Bouton « Mettre à jour » : téléchargement depuis GitHub et écriture dans le dossier de l'extension |
 | `lib/chart.umd.js` | [Chart.js](https://www.chartjs.org/) (MIT) |

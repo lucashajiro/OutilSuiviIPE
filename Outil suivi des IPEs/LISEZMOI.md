@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.11.1)
+# IPE Builder – extension Chrome (prototype v0.12.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -38,6 +38,7 @@ Sélecteur « Unité » en haut : kWh, kWh/m², €, €/m², kgCO₂e, kgCO₂e
 3. **Modèle & SER** : même frise glissable pour la période de référence, avec les exclusions (clic pour exclure / réinclure ; le modèle se recalcule). Statistiques : t de Student signé, p-value, degrés de liberté, RMSE, t critique à 95 %, et contribution de chaque terme (constante × n, coefficient × somme du facteur) en part de la consommation de référence.
     choisir la période de référence, la consommation et les facteurs. « Tester toutes les combinaisons » classe les modèles par R² ajusté et indique ceux qui sont valides (|t| > 2 pour chaque facteur, CV(RMSE) et NMBE dans les seuils ASHRAE Guideline 14). Enregistrer l'IPE retenu.
 4. **Suivi** : choisir un IPE enregistré et la période de suivi ; comparaison réel vs attendu, graphique des économies par période (kWh et %), économies cumulées, export CSV (format Excel français).
+5. **Actions** : décrire une action de performance énergétique (relamping, réglage de consignes…) et mesurer ses économies. Voir « Nouveautés v0.12 ».
 
 ## Structure des fichiers
 
@@ -45,6 +46,7 @@ Sélecteur « Unité » en haut : kWh, kWh/m², €, €/m², kgCO₂e, kgCO₂e
 - `background.js` : ouvre l'application quand on clique sur l'icône
 - `app.html`, `css/app.css` : l'interface
 - `js/stats.js` : moteur de calcul (régression, corrélations, jours ouvrés)
+- `js/savings.js` : calcul des économies (réel vs attendu, incertitude, périodes d'une action, prévu vs mesuré)
 - `js/app.js` : logique de l'interface
 - `js/sample.js` : jeu de données exemple
 - `lib/chart.umd.js` : bibliothèque de graphiques Chart.js (licence MIT)
@@ -118,3 +120,18 @@ Les IPE sont enregistrés dans le stockage local de Chrome et restent disponible
 
 - L'application ne démarrait plus en v0.11.0 (erreur au chargement de `js/app.js`), ce qui empêchait notamment l'import automatique depuis le dashboard. Corrigé.
 - Bouton « Mettre à jour » : avertissement avant d'écraser des fichiers locaux quand la version installée est plus récente que GitHub (avec une seconde confirmation) ou a le même numéro avec des fichiers différents. Cas typique : un clone git avec des modifications pas encore poussées.
+
+## Nouveautés v0.12
+
+- Nouvel onglet **Actions**, pour mesurer les économies d'une action de performance énergétique :
+  - une action s'appuie sur un IPE enregistré, dont la référence décrit la situation avant travaux (ou après travaux, en chaînage post → ante) ;
+  - **période de travaux** (installation, mise en service, réglages) : hachurée en orange sur le graphique et exclue du calcul des économies ;
+  - **période de suivi** : listes déroulantes, zone verte glissable sur le graphique, raccourcis « 12 mois après les travaux » et « Depuis la fin des travaux », option « Jusqu'à la dernière période » qui suit les nouvelles données ;
+  - seules comptent les périodes de suivi du bon côté des travaux, hors travaux et hors référence ; les périodes écartées sont signalées ;
+  - contrôle de cohérence : alerte si la référence de l'IPE recoupe les travaux ;
+  - indicateurs : économies mesurées (attendu − réel) et relatives, incertitude à 95 % et test IPMVP, économies ramenées à l'année, économies en €/an (coût du kWh du site) ;
+  - **économies prévues** (en kWh/an ou en % de l'attendu) : taux de réalisation (vert si le prévu est atteint, incertitude comprise) et courbe d'objectif sur le graphique ;
+  - **investissement** : temps de retour simple ;
+  - statut de l'action (prévue, en cours, réalisée, vérifiée), notes, export CSV du détail par période.
+- L'export JSON contient maintenant les IPE et les actions (« Exporter IPE et actions »). Les anciens fichiers, avec seulement des IPE, s'importent toujours.
+- Le calcul réel vs attendu est regroupé dans `js/savings.js`, commun aux onglets Suivi et Actions, et vérifié par `tools/smoke-test.js`. Les résultats de l'onglet Suivi sont inchangés.

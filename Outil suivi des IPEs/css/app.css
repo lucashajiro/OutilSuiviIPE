@@ -177,3 +177,14 @@ td.tbad { color: var(--orange); background: rgba(223, 83, 39, 0.08); }
 .zoom-bar { justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .zoom-bar .picks { margin-top: 0; }
 .chart-box.tall { height: 400px; }
+
+/* Actions (v0.12) */
+.status { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 500; vertical-align: 1px; background: var(--soft); color: var(--muted); }
+.status-in_progress { background: rgba(232, 169, 58, 0.16); color: #a8701a; }
+.status-implemented { background: rgba(123, 198, 34, 0.14); color: #4f8f14; }
+.status-verified { background: var(--primary-tint); color: var(--primary-dark); }
+.period-bar.impl-bar { background: rgba(232, 169, 58, 0.10); }
+label.grow { flex: 1; min-width: 220px; }
+label.grow input, label.grow select { flex: 1; min-width: 0; }
+#act-desc { margin: 6px 0 0; }
+#act-ref { margin: -4px 0 0; }

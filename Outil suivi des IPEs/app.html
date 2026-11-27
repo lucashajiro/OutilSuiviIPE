@@ -22,6 +22,7 @@
       <button data-tab="correlations"><svg viewBox="0 0 24 24"><path d="M4 20h16M4 20V4"/><circle cx="8" cy="15" r="1.3"/><circle cx="11" cy="12" r="1.3"/><circle cx="14" cy="10" r="1.3"/><circle cx="18" cy="6" r="1.3"/><path d="M6 17L19 5"/></svg><span>Corrélations</span></button>
       <button data-tab="modele"><svg viewBox="0 0 24 24"><path d="M4 20V4m0 16h16"/><path d="M6 16c3-1 4-6 7-7s4 0 6-4"/><path d="M15 15h5m-2.5-2.5v5"/></svg><span>Modèle &amp; SER</span></button>
       <button data-tab="suivi"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="10" width="3" height="8"/><rect x="10.5" y="7" width="3" height="11"/><rect x="16" y="12" width="3" height="6"/><path d="M5 6l5 2 4-3 5 2"/></svg><span>Suivi</span></button>
+      <button data-tab="actions"><svg viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6l1-8z"/></svg><span>Actions</span></button>
     </nav>
     <div id="app-version" class="app-version"></div>
     <div class="update-box">
@@ -236,7 +237,7 @@
           <h2>IPE enregistrés</h2>
           <div id="models-list" class="model-list"></div>
           <div class="row">
-            <button id="btn-export-models" class="secondary">Exporter les IPE (JSON)</button>
+            <button id="btn-export-models" class="secondary" title="Sauvegarde des IPE et des actions">Exporter IPE et actions (JSON)</button>
             <label class="button secondary">Importer des IPE<input type="file" id="file-models" accept=".json" hidden></label>
           </div>
         </div>
@@ -277,12 +278,88 @@
         <div class="table-wrap"><table id="suivi-table"></table></div>
       </div>
     </section>
+
+    <!-- ================= 5. ACTIONS ================= -->
+    <section id="tab-actions" class="tab">
+      <div class="page-head"><h1>Actions</h1><p class="crumb">Économies d'énergie d'une action de performance énergétique, mesurées avec un IPE</p></div>
+      <div class="grid2">
+        <div class="card">
+          <div class="row space"><h2>Actions</h2><button id="btn-act-new">Nouvelle action</button></div>
+          <p class="muted small">Une action s'appuie sur un IPE enregistré : sa référence décrit la situation avant travaux. Les économies sont l'écart entre la consommation attendue par l'IPE et la consommation réelle après les travaux.</p>
+          <div id="actions-list" class="model-list"></div>
+          <p id="act-list-msg" class="msg"></p>
+          <div class="row">
+            <button id="btn-act-export" class="secondary" title="Sauvegarde des IPE et des actions">Exporter IPE et actions (JSON)</button>
+            <label class="button secondary">Importer<input type="file" id="file-act-import" accept=".json" hidden></label>
+          </div>
+        </div>
+        <div class="card" id="act-detail">
+          <h2>Description</h2>
+          <div class="row">
+            <label class="grow">Nom <input id="act-name" type="text"></label>
+            <label>Statut
+              <select id="act-status">
+                <option value="planned">Prévue</option>
+                <option value="in_progress">En cours</option>
+                <option value="implemented">Réalisée</option>
+                <option value="verified">Vérifiée</option>
+              </select>
+            </label>
+          </div>
+          <div class="row"><label class="grow">IPE de référence <select id="act-model"></select></label></div>
+          <p id="act-ref" class="muted small"></p>
+          <div class="period-bar impl-bar">
+            <div class="row">
+              <label>Travaux du <select id="act-impl-from"></select></label>
+              <label>au <select id="act-impl-to"></select></label>
+            </div>
+            <span class="muted small">Installation, mise en service, réglages : ces périodes sont exclues du calcul des économies.</span>
+          </div>
+          <div class="period-bar">
+            <div class="row">
+              <label>Suivi du <select id="act-rep-from"></select></label>
+              <label>au <select id="act-rep-to"></select></label>
+              <label>Fenêtre <input id="act-rep-len" type="number" min="1" step="1" class="num"> périodes</label>
+              <label class="check"><input type="checkbox" id="act-rep-open"> Jusqu'à la dernière période</label>
+            </div>
+            <div id="act-picks" class="picks"></div>
+          </div>
+          <div class="row">
+            <label>Économies prévues <input id="act-exp" type="number" step="any" class="num"></label>
+            <select id="act-exp-kind">
+              <option value="abs">kWh/an</option>
+              <option value="pct">% de l'attendu</option>
+            </select>
+            <label>Investissement <input id="act-capex" type="number" min="0" step="any" class="num"> €</label>
+          </div>
+          <details>
+            <summary>Notes</summary>
+            <textarea id="act-desc" rows="3" placeholder="Description de l'action, équipements, fournisseur…"></textarea>
+          </details>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Économies mesurées</h2>
+        <div id="act-kpis" class="kpis"></div>
+        <p id="act-msg" class="msg"></p>
+      </div>
+      <div class="card">
+        <h2>Avant, pendant et après l'action</h2>
+        <p class="muted small">Barres = consommation réelle : turquoise sur la référence de l'IPE, orange pendant les travaux (zone hachurée), vert sur les périodes de suivi retenues (fais glisser la zone verte ou tire ses bords), vert pâle sur les périodes de suivi écartées, gris ailleurs. Ligne violette = consommation attendue sans l'action. Ligne verte pointillée = objectif si des économies prévues sont saisies. Courbe noire = économies cumulées (axe de droite).</p>
+        <div class="chart-box tall"><canvas id="chart-action"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="row space"><h2>Détail par période</h2><button id="btn-export-action" class="secondary">Exporter CSV</button></div>
+        <div class="table-wrap"><table id="act-table"></table></div>
+      </div>
+    </section>
   </main>
 
   </div>
   <script src="lib/chart.umd.js"></script>
   <script src="lib/holidays.js"></script>
   <script src="js/stats.js"></script>
+  <script src="js/savings.js"></script>
   <script src="js/sample.js"></script>
   <script src="js/app.js"></script>
   <script src="js/update.js"></script>

@@ -19,7 +19,7 @@
     co2_m2: { label: 'kgCO₂e/m²', need: ['co2', 'surface'] },
   };
 
-  const state = { ds: null, models: [], activeModelId: null, fit: null, corrPts: null, settings: { crit: 'ipmvp' } };
+  const state = { ds: null, models: [], activeModelId: null, actions: [], activeActionId: null, fit: null, corrPts: null, settings: { crit: 'ipmvp' } };
   const charts = {};
 
   // ---------- Stockage (chrome.storage si extension, sinon localStorage pour les tests) ----------
@@ -34,6 +34,9 @@
   };
   const saveDs = () => store.set('ds', state.ds);
   const saveModels = () => Promise.all([store.set('models', state.models), store.set('activeModelId', state.activeModelId)]);
+  const saveActions = () => Promise.all([store.set('actions', state.actions), store.set('activeActionId', state.activeActionId)]);
+  let saveActionsTimer = 0;
+  const saveActionsSoon = () => { clearTimeout(saveActionsTimer); saveActionsTimer = setTimeout(saveActions, 300); };
 
   // ---------- Formatage ----------
   const nf = d => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -50,6 +53,8 @@
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function msg(el, text, kind = '') { const e = $(el); e.textContent = text; e.className = 'msg ' + kind; }
+  const signed = v => (v > 0 ? '+' : '') + autoFmt(v);
+  const kpi = (lab, v, c = '', tip = '') => `<div class="kpi ${c}" title="${esc(tip)}"><div class="v">${v}</div><div class="l">${lab}</div></div>`;
 
   // ---------- Site : horaires, jours fériés, facteurs de conversion ----------
   function defaultSite() {
@@ -391,7 +396,7 @@
     $('data-table').querySelectorAll('input[data-row]').forEach(cb => cb.addEventListener('change', async () => {
       ds.rows[+cb.dataset.row].excluded = !cb.checked;
       cb.closest('tr').classList.toggle('excluded', !cb.checked);
-      await saveDs(); renderCorrelations(); renderSuivi();
+      await saveDs(); renderCorrelations(); renderSuivi(); renderActions(true);
     }));
   }
 
@@ -463,7 +468,7 @@
   }
 
   // ---------- Périodes : listes déroulantes, longueur de fenêtre, raccourcis ----------
-  const RANGES = { corr: ['corr-from', 'corr-to', 'corr-len'], ref: ['ref-from', 'ref-to', 'ref-len'], suivi: ['suivi-from', 'suivi-to', 'suivi-len'] };
+  const RANGES = { corr: ['corr-from', 'corr-to', 'corr-len'], ref: ['ref-from', 'ref-to', 'ref-len'], suivi: ['suivi-from', 'suivi-to', 'suivi-len'], act: ['act-rep-from', 'act-rep-to', 'act-rep-len'] };
   const DEFAULT_LEN = { mois: 12, semaine: 52, jour: 365 };
   const idxOf = date => state.ds.rows.findIndex(r => r.date === date);
   const firstAtOrAfter = d => state.ds.rows.findIndex(r => r.date >= d);
@@ -548,6 +553,7 @@
     if (kind === 'corr') { renderMatrix(); renderScatter(true); }
     if (kind === 'ref') { renderTimeline('ref'); if (state.fit) fitModel(); }
     if (kind === 'suivi') renderSuivi(true);
+    if (kind === 'act') { actionFormChanged(true); }
   }
 
   // ---------- Frise temporelle avec fenêtre glissable ----------
@@ -577,6 +583,11 @@
       hover: () => {},
       zoom: { zoomed: () => !!state.suiviZoom, at: zoomSuiviAt, pan: panSuivi, view: suiviView, set: setSuiviZoom },
     },
+    action: {
+      canvas: 'chart-action', kind: 'act', label: 'Suivi', clickable: false, fill: 'rgba(123,198,34,0.14)', edge: '#6aae1c',
+      changed: () => actionFormChanged(false),
+      hover: () => {},
+    },
   };
   Object.values(timelines).forEach(tl => { tl.range = () => getRange(tl.kind); tl.set = (a, b) => setRange(tl.kind, a, b); });
 
@@ -594,14 +605,31 @@
         c.fillRect(l - 1, area.top, 2, area.bottom - area.top); c.fillRect(r - 1, area.top, 2, area.bottom - area.top);
         if (handles) [l, r].forEach(px => c.fillRect(px - 4, (area.top + area.bottom) / 2 - 12, 8, 24));
         c.font = '600 11px system-ui, sans-serif'; c.textBaseline = 'top';
-        c.fillText(text, l + 6, area.top + 4);
+        if (c.measureText(text).width + 10 <= r - l) c.fillText(text, l + 6, area.top + 4); // libellé seulement s'il tient dans la zone
       };
       c.save();
       if (chart.$fixed && chart.$fixed[0] >= 0 && chart.$fixed[1] >= chart.$fixed[0]) band(chart.$fixed, 'rgba(0,180,183,0.10)', '#00B4B7', 'Référence', false);
+      // Zones fixes supplémentaires (ex. période de travaux d'une action, hachurée)
+      (chart.$extra || []).forEach(e => {
+        if (!(e.range[0] >= 0 && e.range[1] >= e.range[0])) return;
+        band(e.range, e.hatch ? hatchPattern(c, e.hatch) : e.fill, e.edge, e.text, false);
+      });
       band(tl.range(), tl.fill || 'rgba(0,180,183,0.12)', tl.edge || '#00B4B7', tl.label, true);
       c.restore();
     },
   };
+
+  const hatchCache = {};
+  function hatchPattern(ctx, color) {
+    if (!hatchCache[color]) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 8;
+      const g = cv.getContext('2d');
+      g.strokeStyle = color; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(0, 8); g.lineTo(8, 0); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(6, 10); g.lineTo(10, 6); g.stroke();
+      hatchCache[color] = cv;
+    }
+    return ctx.createPattern(hatchCache[color], 'repeat');
+  }
 
   function y2Dataset(f, rows) {
     return { type: 'line', label: label(f), data: rows.map(r => val(r, f)), yAxisID: 'y2', borderColor: colorOf(f), backgroundColor: colorOf(f), pointRadius: 0, borderWidth: 1.5, tension: 0.2, order: 0 };
@@ -1244,6 +1272,40 @@
     setSuiviZoom([lo - pad, hi + pad]);
   }
 
+  /**
+   * Application d'un IPE enregistré aux données chargées : colonne cible, facteurs (forme figée),
+   * réel et attendu pour chaque période. Renvoie { error } si l'IPE n'est pas applicable.
+   */
+  function ipeContext(m) {
+    if (!state.ds) return { error: "Charge des données dans l'onglet 1." };
+    const tk = resolveKey(m.target, m.targetSid);
+    const tfs = m.transforms || {};
+    const baseOf = f => (tfs[f] ? tfs[f].base : f);
+    const missing = [tk ? null : m.target, ...m.factors.map(baseOf).filter(f => !resolveKey(f))].filter(Boolean);
+    if (missing.length) return { error: `Colonnes absentes des données chargées : ${missing.join(', ')}${sameSite(m) ? '' : ' (cet IPE appartient à un autre site)'}` };
+    if (m.granularity !== state.ds.granularity) return { error: `Cet IPE est au pas « ${m.granularity} », les données au pas « ${state.ds.granularity} ».` };
+    const unit = m.unit || 'kWh', u = UNITS[unit].label;
+    if (!unitAvailable(unit)) return { error: `Cet IPE est en ${u} : renseigne les informations du site nécessaires (onglet Données).` };
+    const rows = state.ds.rows;
+    // Valeur d'un facteur selon la forme enregistrée dans l'IPE (seuil figé)
+    const fvOf = (r, f) => (tfs[f] ? tfVal(tfs[f], val(r, tfs[f].base, unit)) ?? NaN : val(r, f, unit));
+    const inDomain = r => m.factors.every(f => isFinite(fvOf(r, f))) && (!m.nonZero || val(r, m.nonZero, unit) !== 0);
+    const fvAt = i => (inDomain(rows[i]) ? Object.fromEntries(m.factors.map(f => [f, fvOf(rows[i], f)])) : null);
+    const reel = rows.map(r => val(r, tk, unit));
+    const att = rows.map((r, i) => { const fv = fvAt(i); return fv ? Stats.predict(m, fv) : NaN; });
+    // Périodes à comparer (périodes exclues du tableau de données ignorées)
+    const points = idx => idx.filter(i => !rows[i].excluded).map(i => ({ i, date: rows[i].date, reel: reel[i], fv: fvAt(i) }));
+    const formula = `${label(tk, unit)} = f(${m.factors.map(f => (tfs[f] ? (tfs[f].kind === 'seuil' ? `max(0, ${tfs[f].base} − ${fmt(tfs[f].s, 1)})` : `${tfs[f].base}²`) : f)).join(', ')})`;
+    // Nombre de périodes dont un facteur sort de la plage de la référence (extrapolation)
+    const nExtrapolated = lines => (m.factorRange ? lines.filter(l => Object.entries(m.factorRange).some(([bk, [lo, hi]]) => { const v = val(rows[l.i], bk, unit); return v < lo - 1e-9 || v > hi + 1e-9; })).length : 0);
+    const extrapolationNote = k => `${k} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence${Object.values(tfs).some(t => t.kind === 'carre') ? ' (surtout avec un terme au carré)' : ''}`;
+    return {
+      m, tk, unit, u, rows, reel, att, fvAt, points, formula, nExtrapolated, extrapolationNote,
+      refBand: [firstAtOrAfter(m.refFrom), lastAtOrBefore(m.refTo)],
+    };
+  }
+  const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, k) => a + k);
+
   function renderSuivi(full = true) {
     if (full) renderModelsList();
     const m = activeModel();
@@ -1252,18 +1314,9 @@
       ['suivi', 'suiviDelta'].forEach(k => { if (charts[k]) { charts[k].destroy(); delete charts[k]; } });
     };
     if (!m) return clear('');
-    if (!state.ds) return clear("Charge des données dans l'onglet 1.");
-    const tk = resolveKey(m.target, m.targetSid);
-    const tfs = m.transforms || {};
-    const baseOf = f => (tfs[f] ? tfs[f].base : f);
-    const missing = [tk ? null : m.target, ...m.factors.map(baseOf).filter(f => !resolveKey(f))].filter(Boolean);
-    if (missing.length) return clear(`Colonnes absentes des données chargées : ${missing.join(', ')}${sameSite(m) ? '' : ' (cet IPE appartient à un autre site)'}`);
-    if (m.granularity !== state.ds.granularity) return clear(`Cet IPE est au pas « ${m.granularity} », les données au pas « ${state.ds.granularity} ».`);
-    const unit = m.unit || 'kWh', u = UNITS[unit].label;
-    if (!unitAvailable(unit)) return clear(`Cet IPE est en ${u} : renseigne les informations du site nécessaires (onglet Données).`);
-
-    const rows = state.ds.rows, n = rows.length;
-    const refBand = [firstAtOrAfter(m.refFrom), lastAtOrBefore(m.refTo)];
+    const ctx = ipeContext(m);
+    if (ctx.error) return clear(ctx.error);
+    const { tk, unit, u, rows, reel, att, refBand } = ctx, n = rows.length;
     if (!$('suivi-from').value) {
       // Par défaut : tout ce qui suit la référence ; sinon la même durée juste avant
       const [ra, rb] = refBand, len = Math.max(1, rb - ra + 1);
@@ -1279,32 +1332,16 @@
     const isSaving = e => (backcast ? e > 0 : e < 0);
     const overlap = refBand[0] >= 0 && a <= refBand[1] && b >= refBand[0];
 
-    // Valeur d'un facteur selon la forme enregistrée dans l'IPE (seuil figé)
-    const fvOf = (r, f) => (tfs[f] ? tfVal(tfs[f], val(r, tfs[f].base, unit)) ?? NaN : val(r, f, unit));
-    const inDomain = r => m.factors.every(f => isFinite(fvOf(r, f))) && (!m.nonZero || val(r, m.nonZero, unit) !== 0);
-    const reelOf = r => val(r, tk, unit);
-    const attOf = r => { if (!inDomain(r)) return NaN; const fv = {}; m.factors.forEach(f => { fv[f] = fvOf(r, f); }); return Stats.predict(m, fv); };
-    const reel = rows.map(reelOf), att = rows.map(attOf);
-
     // Écart = réel − attendu
-    let cum = 0, nOutDomain = 0;
-    const lines = [], cumArr = rows.map(() => null);
-    for (let i = a; i <= b; i++) {
-      const r = rows[i];
-      if (r.excluded || !isFinite(reel[i])) continue;
-      if (!isFinite(att[i])) { nOutDomain++; continue; }
-      const ecart = reel[i] - att[i]; cum += ecart;
-      cumArr[i] = cum;
-      lines.push({ i, date: r.date, reel: reel[i], att: att[i], ecart, ecartPct: ecart / att[i], ipe: reel[i] / att[i], cum, fv: Object.fromEntries(m.factors.map(f => [f, fvOf(r, f)])) });
-    }
-    const info = [`${label(tk, unit)} = f(${m.factors.map(f => (tfs[f] ? (tfs[f].kind === 'seuil' ? `max(0, ${tfs[f].base} − ${fmt(tfs[f].s, 1)})` : `${tfs[f].base}²`) : f)).join(', ')}) · référence ${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)}`];
+    const res = Savings.compute(m, ctx.points(range(a, b)), { backcast });
+    const lines = res.lines, cumArr = rows.map(() => null);
+    lines.forEach(l => { cumArr[l.i] = l.cum; });
+    const info = [`${ctx.formula} · référence ${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)}`];
     if (backcast) info.push('suivi avant la référence (post → ante) : le modèle décrit l\'état le plus récent, un écart positif est donc une économie');
     if (overlap) info.push('la période de suivi recoupe la référence : sur ce recouvrement, l\'écart n\'est que le résidu du modèle');
-    if (nOutDomain) info.push(`${nOutDomain} période(s) hors domaine du modèle (« ${m.nonZero} » = 0) non comptées`);
-    if (m.factorRange) {
-      const nOut = lines.filter(l => Object.entries(m.factorRange).some(([bk, [lo, hi]]) => { const v = val(rows[l.i], bk, unit); return v < lo - 1e-9 || v > hi + 1e-9; })).length;
-      if (nOut) info.push(`${nOut} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence${Object.values(tfs).some(t => t.kind === 'carre') ? ' (surtout avec un terme au carré)' : ''}`);
-    }
+    if (res.nOutDomain) info.push(`${res.nOutDomain} période(s) hors domaine du modèle (« ${m.nonZero} » = 0) non comptées`);
+    const nOut = ctx.nExtrapolated(lines);
+    if (nOut) info.push(ctx.extrapolationNote(nOut));
     if (!sameSite(m)) info.push('attention : IPE créé sur un autre site');
     msg('suivi-msg', info.join(' · '), sameSite(m) ? '' : 'err');
 
@@ -1352,14 +1389,9 @@
 
     if (!lines.length) { $('suivi-kpis').innerHTML = ''; $('suivi-table').innerHTML = ''; if (charts.suiviDelta) { charts.suiviDelta.destroy(); delete charts.suiviDelta; } return; }
 
-    const totR = Stats.sum(lines.map(l => l.reel)), totA = Stats.sum(lines.map(l => l.att)), totE = totR - totA;
+    const { totR, totA, totE, se, tc } = res;
     const tag = e => (isSaving(e) ? 'économie' : 'surconsommation');
     const cls = e => (isSaving(e) ? 'ok' : 'bad');
-    const signed = v => (v > 0 ? '+' : '') + autoFmt(v);
-    // Incertitude de la référence ajustée (IPMVP : |écart| > 2 × erreur type)
-    const se = Stats.totalPredictionSE({ ...m, rmse: m.stats.rmse }, lines.map(l => l.fv));
-    const tc = Stats.tCrit(m.df || (m.stats.n - m.coefs.length));
-    const kpi = (lab, v, c = '', tip = '') => `<div class="kpi ${c}" title="${tip}"><div class="v">${v}</div><div class="l">${lab}</div></div>`;
     $('suivi-kpis').innerHTML =
       kpi(`Réel (${u})`, autoFmt(totR)) + kpi(`Attendu (${u})`, autoFmt(totA)) +
       kpi(`Écart réel − attendu (${u}) · ${tag(totE)}`, signed(totE), cls(totE)) +
@@ -1407,6 +1439,329 @@
     download(`suivi_${state.suiviModel.name.replace(/[^\w-]+/g, '_')}.csv`, '﻿' + csv, 'text/csv');
   }
 
+  // ---------- Actions de performance énergétique ----------
+  // Une action pointe vers un IPE (sa référence = SER) et ajoute une période de travaux, une période de suivi,
+  // les économies prévues (ex ante) et l'investissement. Les économies se calculent hors travaux, du bon côté des travaux.
+  const STATUS = { planned: 'Prévue', in_progress: 'En cours', implemented: 'Réalisée', verified: 'Vérifiée' };
+  const IMPL_COLOR = '#E8A93A', IMPL_HATCH = 'rgba(232,169,58,0.45)';
+  const activeAction = () => state.actions.find(a => a.id === state.activeActionId);
+  const actionOnSite = a => state.ds && ((a.siteUuid && a.siteUuid === state.ds.siteUuid) || a.site === state.ds.name);
+  const modelOf = a => state.models.find(m => m.id === a.modelId) || null;
+
+  function renderActionsList() {
+    const t = $('actions-list');
+    if (!state.actions.length) { t.innerHTML = '<p class="muted">Aucune action. Crée-en une avec « Nouvelle action » : il faut un IPE enregistré dont la référence précède (ou suit) les travaux.</p>'; return; }
+    const list = [...state.actions].sort((a, b) => actionOnSite(b) - actionOnSite(a) || (a.implFrom || '').localeCompare(b.implFrom || ''));
+    t.innerHTML = list.map(a => {
+      const m = modelOf(a);
+      return `
+      <div class="model-item ${a.id === state.activeActionId ? 'active-model' : ''} ${actionOnSite(a) ? '' : 'other-site'}" data-id="${a.id}">
+        <div class="model-main">
+          <div class="model-name">${esc(a.name)} <span class="status status-${a.status}">${STATUS[a.status] || ''}</span></div>
+          <div class="model-meta">
+            <span>${esc(a.site)}</span>
+            <span>travaux ${periodLabel(a.implFrom, a.granularity)} → ${periodLabel(a.implTo, a.granularity)}</span>
+            <span>${m ? 'IPE ' + esc(m.name) : '<span class="warn">sans IPE</span>'}</span>
+          </div>
+        </div>
+        <button class="link" data-del="${a.id}" title="Supprimer cette action">✕</button>
+      </div>`;
+    }).join('');
+    t.querySelectorAll('.model-item').forEach(el => el.addEventListener('click', async e => {
+      const del = e.target.dataset.del;
+      if (del) {
+        if (!confirm('Supprimer cette action ?')) return;
+        state.actions = state.actions.filter(a => a.id !== del);
+        if (state.activeActionId === del) state.activeActionId = state.actions[0]?.id || null;
+      } else state.activeActionId = el.dataset.id;
+      await saveActions(); renderActions(true);
+    }));
+  }
+
+  async function newAction() {
+    if (!state.ds) { msg('act-list-msg', "Charge d'abord des données (onglet Données).", 'err'); return; }
+    const rows = state.ds.rows, n = rows.length;
+    const am = activeModel();
+    const m = am && sameSite(am) ? am : state.models.find(sameSite) || am || null;
+    const rb = m ? lastAtOrBefore(m.refTo) : -1;
+    const ia = rb >= 0 && rb + 1 < n ? rb + 1 : n - 1;
+    const act = {
+      id: Date.now().toString(36), name: 'Nouvelle action', status: 'planned', description: '',
+      site: state.ds.name, siteUuid: state.ds.siteUuid || null, granularity: state.ds.granularity, modelId: m ? m.id : null,
+      implFrom: rows[ia].date, implTo: rows[ia].date, repFrom: rows[Math.min(n - 1, ia + 1)].date, repTo: null, repOpen: true,
+      expected: null, capex: null, created: new Date().toISOString(),
+    };
+    state.actions.push(act);
+    state.activeActionId = act.id;
+    await saveActions();
+    msg('act-list-msg', '');
+    renderActions(true);
+    $('act-name').focus(); $('act-name').select();
+  }
+
+  // Formulaire : remplissage depuis l'action active
+  function fillActionForm(act) {
+    $('act-name').value = act.name || '';
+    $('act-status').value = act.status || 'planned';
+    $('act-desc').value = act.description || '';
+    $('act-capex').value = act.capex ?? '';
+    $('act-exp').value = act.expected ? act.expected.value : '';
+    $('act-exp-kind').value = act.expected ? act.expected.kind : 'abs';
+    const ms = [...state.models].sort((a, b) => sameSite(b) - sameSite(a));
+    $('act-model').innerHTML = '<option value="">(choisir un IPE)</option>' +
+      ms.map(m => `<option value="${m.id}">${esc(m.name)}${sameSite(m) ? '' : ' (autre site)'}</option>`).join('');
+    $('act-model').value = modelOf(act) ? act.modelId : '';
+    const m = modelOf(act);
+    $('act-exp-kind').options[0].textContent = `${m ? UNITS[m.unit || 'kWh'].label : 'kWh'}/an`;
+    $('act-ref').textContent = m ? `Référence de l'IPE : ${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)} · ${m.target}` : '';
+    const ok = state.ds && actionOnSite(act);
+    ['act-impl-from', 'act-impl-to', 'act-rep-from', 'act-rep-to', 'act-rep-len', 'act-rep-open'].forEach(id => { $(id).disabled = !ok; });
+    if (!ok) { ['act-impl-from', 'act-impl-to', 'act-rep-from', 'act-rep-to'].forEach(id => { $(id).innerHTML = ''; }); $('act-picks').innerHTML = ''; return; }
+    const rows = state.ds.rows, n = rows.length;
+    ['act-impl-from', 'act-impl-to', 'act-rep-from', 'act-rep-to'].forEach(fillDateSelect);
+    const clampIdx = (i, dflt) => (i < 0 ? dflt : i);
+    const ia = clampIdx(firstAtOrAfter(act.implFrom), n - 1), ib = Math.max(ia, clampIdx(lastAtOrBefore(act.implTo), n - 1));
+    $('act-impl-from').value = rows[ia].date; $('act-impl-to').value = rows[ib].date;
+    const ra = clampIdx(firstAtOrAfter(act.repFrom), n - 1);
+    const rb = act.repOpen || !act.repTo ? n - 1 : Math.max(ra, clampIdx(lastAtOrBefore(act.repTo), n - 1));
+    setRange('act', ra, rb);
+    $('act-rep-open').checked = !!act.repOpen;
+    $('act-rep-to').disabled = !!act.repOpen;
+    renderActPicks([ia, ib]);
+  }
+
+  // Formulaire -> action (enregistrement différé), puis recalcul
+  function actionFormChanged(full = true) {
+    const act = activeAction(); if (!act) return;
+    act.name = $('act-name').value.trim() || 'Action sans nom';
+    act.status = $('act-status').value;
+    act.description = $('act-desc').value;
+    act.modelId = $('act-model').value || null;
+    const capex = parseFloat($('act-capex').value);
+    act.capex = isFinite(capex) && capex > 0 ? capex : null;
+    const ev = parseFloat($('act-exp').value);
+    act.expected = isFinite(ev) ? { value: ev, kind: $('act-exp-kind').value } : null;
+    if (state.ds && actionOnSite(act) && $('act-impl-from').value) {
+      const rows = state.ds.rows, n = rows.length;
+      let ia = idxOf($('act-impl-from').value), ib = idxOf($('act-impl-to').value);
+      if (ia > ib) [ia, ib] = [ib, ia];
+      $('act-impl-from').value = rows[ia].date; $('act-impl-to').value = rows[ib].date;
+      act.implFrom = rows[ia].date; act.implTo = rows[ib].date;
+      const [ra, rb] = getRange('act');
+      if ($('act-rep-open').checked && rb !== n - 1) $('act-rep-open').checked = false; // bord droit déplacé à la main
+      act.repOpen = $('act-rep-open').checked;
+      $('act-rep-to').disabled = act.repOpen;
+      act.repFrom = rows[ra].date; act.repTo = act.repOpen ? null : rows[rb].date;
+      if (full) renderActPicks([ia, ib]);
+    }
+    act.updated = new Date().toISOString();
+    saveActionsSoon();
+    if (full) {
+      renderActionsList();
+      const m = modelOf(act);
+      $('act-exp-kind').options[0].textContent = `${m ? UNITS[m.unit || 'kWh'].label : 'kWh'}/an`;
+      $('act-ref').textContent = m ? `Référence de l'IPE : ${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)} · ${m.target}` : '';
+    }
+    renderActionResult(full);
+  }
+
+  // Raccourcis de la période de suivi, relatifs aux travaux
+  function renderActPicks(impl) {
+    const rows = state.ds.rows, n = rows.length, N = DEFAULT_LEN[state.ds.granularity] || 12, opts = [];
+    const m = modelOf(activeAction() || {});
+    const backward = m && firstAtOrAfter(m.refFrom) > impl[1];
+    const unitTxt = state.ds.granularity === 'semaine' ? '52 semaines' : state.ds.granularity === 'jour' ? '365 jours' : '12 mois';
+    if (!backward && impl[1] + 1 < n) {
+      opts.push({ label: `${unitTxt} après les travaux`, a: impl[1] + 1, b: Math.min(n - 1, impl[1] + N) });
+      opts.push({ label: 'Depuis la fin des travaux', a: impl[1] + 1, b: n - 1, open: true });
+    }
+    if (backward && impl[0] > 0) opts.push({ label: `${unitTxt} avant les travaux`, a: Math.max(0, impl[0] - N), b: impl[0] - 1 });
+    [...new Set(rows.map(r => r.date.slice(0, 4)))].forEach(y => {
+      const a = firstAtOrAfter(`${y}-01-01`), b = lastAtOrBefore(`${y}-12-31`);
+      if (a >= 0 && b > a && (backward ? b < impl[0] : a > impl[1])) opts.push({ label: y, a, b });
+    });
+    const box = $('act-picks');
+    box.innerHTML = opts.map((o, i) => `<button data-i="${i}" title="${periodLabel(rows[o.a].date)} → ${periodLabel(rows[o.b].date)}">${esc(o.label)}</button>`).join('');
+    box.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+      const o = opts[+btn.dataset.i];
+      setRange('act', o.a, o.b);
+      $('act-rep-open').checked = !!o.open;
+      actionFormChanged(true);
+    }));
+  }
+
+  function renderActions(full = true) {
+    if (full) renderActionsList();
+    const act = activeAction();
+    $('act-detail').classList.toggle('hidden', !act);
+    if (!act) { clearActionResult(''); return; }
+    if (full) fillActionForm(act);
+    renderActionResult(full);
+  }
+
+  function clearActionResult(text) {
+    msg('act-msg', text, text ? 'err' : '');
+    $('act-kpis').innerHTML = ''; $('act-table').innerHTML = '';
+    if (charts.action) { charts.action.destroy(); delete charts.action; }
+    state.actRes = null;
+  }
+
+  // Économies en euros : directement si l'IPE est en €, sinon kWh × coût du kWh en vigueur à chaque période
+  function savingsInEuro(lines, unit) {
+    if (unit === 'eur') return Stats.sum(lines.map(l => l.saving));
+    if (unit !== 'kWh' || !unitAvailable('eur')) return NaN;
+    return Stats.sum(lines.map(l => l.saving * (valueAt(state.ds.site.cost, l.date) ?? NaN)));
+  }
+
+  function renderActionResult(full = true) {
+    const act = activeAction(); if (!act) return;
+    const m = modelOf(act);
+    if (!m) return clearActionResult(state.models.length ? "Choisis l'IPE qui sert de référence à cette action." : "Crée d'abord un IPE (onglet Modèle & SER) : sa référence sert de situation avant travaux.");
+    if (!state.ds) return clearActionResult("Charge des données dans l'onglet Données.");
+    if (!actionOnSite(act)) return clearActionResult(`Cette action concerne le site « ${act.site} » : charge ses données pour calculer les économies.`);
+    const ctx = ipeContext(m);
+    if (ctx.error) return clearActionResult(ctx.error);
+    const { rows, reel, att, refBand, u, unit } = ctx, n = rows.length, gran = state.ds.granularity;
+    const impl = [idxOf($('act-impl-from').value), idxOf($('act-impl-to').value)];
+    if (impl[0] < 0 || impl[1] < 0) return clearActionResult('Période de travaux hors des données chargées.');
+    const rep = getRange('act');
+    const sp = Savings.splitPeriods(refBand, impl, rep);
+    const res = Savings.compute(m, ctx.points(sp.keep), { backcast: sp.backcast });
+    const keep = new Set(res.lines.map(l => l.i));
+    state.actView = { keep, impl, refBand, rep };
+    state.actRes = { res, act, m, u };
+
+    // Contrôles de cohérence des périodes
+    const notes = [], errs = [];
+    if (sp.refOverlapsImpl) errs.push(`la référence de l'IPE (${periodLabel(m.refFrom)} → ${periodLabel(m.refTo)}) recoupe les travaux : elle mélange l'avant et l'après. Choisis un IPE dont la référence s'arrête avant les travaux, ou commence après`);
+    if (refBand[0] < 0) notes.push("la référence de l'IPE n'est pas dans les données chargées : elle est supposée antérieure aux travaux");
+    if (sp.backcast) notes.push("référence postérieure aux travaux (post → ante) : le suivi porte sur la période avant travaux, une consommation supérieure à l'attendu y est une économie");
+    if (sp.dropped.impl) notes.push(`${sp.dropped.impl} période(s) de travaux retirée(s) du suivi`);
+    if (sp.dropped.wrongSide) notes.push(`${sp.dropped.wrongSide} période(s) ${sp.backcast ? 'postérieure(s)' : 'antérieure(s)'} aux travaux retirée(s) du suivi : elles ne mesurent pas l'action`);
+    if (sp.dropped.ref) notes.push(`${sp.dropped.ref} période(s) de la référence retirée(s) du suivi`);
+    if (res.nOutDomain) notes.push(`${res.nOutDomain} période(s) hors domaine du modèle (« ${m.nonZero} » = 0) non comptées`);
+    const nOut = ctx.nExtrapolated(res.lines);
+    if (nOut) notes.push(ctx.extrapolationNote(nOut));
+    if (res.n && res.n < Savings.perYear(gran) - 0.5) notes.push(`suivi de ${res.n} période(s), moins d'un an : les valeurs annuelles supposent des économies réparties uniformément sur l'année`);
+    if (!res.n) errs.push(sp.backcast ? 'aucune période de suivi exploitable : place la période de suivi avant les travaux' : 'aucune période de suivi exploitable : place la période de suivi après les travaux');
+    const all = [...errs, ...notes].map(s => s[0].toUpperCase() + s.slice(1));
+    msg('act-msg', all.join(' · ') + (all.length ? '.' : ''), errs.length ? 'err' : '');
+
+    renderActionChart(ctx, act, sp.backcast, res, full);
+
+    if (!res.n) { $('act-kpis').innerHTML = ''; $('act-table').innerHTML = ''; return; }
+    // Indicateurs : économies mesurées, incertitude, valeurs annuelles, prévu vs mesuré, retour sur investissement
+    const save = res.saving, annual = Savings.annualize(save, res.n, gran);
+    const expOver = Savings.expectedOver(act.expected, res, gran);
+    const eur = savingsInEuro(res.lines, unit), eurYear = Savings.annualize(eur, res.n, gran);
+    let html =
+      kpi(`Économies mesurées (${u})`, autoFmt(save), save > 0 ? 'ok' : 'bad', save > 0 ? 'Attendu − réel sur les périodes de suivi retenues' : 'Négatif : surconsommation par rapport à la situation de référence') +
+      kpi('Économies relatives', pct(res.savingPct), save > 0 ? 'ok' : 'bad', "En % de la consommation attendue sans l'action") +
+      (isFinite(res.se)
+        ? kpi(`Incertitude 95 % (${u})`, '± ' + autoFmt(res.u95), '', `t (${fmt(res.tc, 2)}) × erreur type (${autoFmt(res.se)}) de la consommation attendue ; suppose des résidus indépendants. Incertitude relative : ${pct(res.u95 / Math.abs(save), 0)}`) +
+          kpi('Significatives (IPMVP)', res.significant ? 'Oui' : 'Non', res.significant ? 'ok' : 'bad', `|économies| = ${autoFmt(Math.abs(save))} ; 2 × erreur type = ${autoFmt(2 * res.se)}`)
+        : kpi('Incertitude', '–', '', "IPE enregistré avec une version antérieure : réenregistre-le pour calculer l'incertitude")) +
+      kpi(`Économies annuelles (${u}/an)`, autoFmt(annual), '', `${res.n} période(s) de suivi ramenée(s) à un an`);
+    if (isFinite(expOver)) {
+      const ratio = save / expOver, reached = save + (isFinite(res.u95) ? res.u95 : 0) >= expOver;
+      html += kpi(`Économies prévues (${u}/an)`, autoFmt(Savings.annualize(expOver, res.n, gran)), '', act.expected.kind === 'pct' ? `${fmt(act.expected.value, 1)} % de la consommation attendue` : 'Valeur saisie') +
+        kpi('Taux de réalisation', pct(ratio, 0), reached ? 'ok' : 'bad', `Mesuré / prévu sur la période de suivi. Vert si le prévu est atteint, incertitude comprise (${autoFmt(save)} ± ${autoFmt(res.u95)} contre ${autoFmt(expOver)} prévus)`);
+    }
+    if (isFinite(eurYear)) {
+      html += kpi('Économies (€/an)', fmt(eurYear, 0), '', unit === 'eur' ? '' : 'kWh économisés × coût du kWh du site à chaque période');
+      if (act.capex) html += kpi('Temps de retour (ans)', eurYear > 0 ? fmt(act.capex / eurYear, 1) : '–', eurYear > 0 ? '' : 'bad', `Investissement ${fmt(act.capex, 0)} € / économies annuelles`);
+    }
+    $('act-kpis').innerHTML = html;
+
+    const withTarget = !!act.expected;
+    $('act-table').innerHTML = `<tr><th>Période</th><th>Réel (${u})</th><th>Attendu (${u})</th><th>Économie (${u})</th><th>Économie (%)</th><th>Économies cumulées (${u})</th>${withTarget ? `<th>Objectif (${u})</th>` : ''}</tr>` +
+      res.lines.map(l => `<tr><td>${periodLabel(l.date)}</td><td>${autoFmt(l.reel)}</td><td>${autoFmt(l.att)}</td><td class="${l.saving > 0 ? 'good' : 'warn'}">${signed(l.saving)}</td><td>${pct(l.saving / l.att)}</td><td class="${l.cumSaving > 0 ? 'good' : 'warn'}">${signed(l.cumSaving)}</td>${withTarget ? `<td>${autoFmt(Savings.targetAt(act.expected, l.att, gran, res.backcast))}</td>` : ''}</tr>`).join('');
+  }
+
+  function renderActionChart(ctx, act, backcast, res, full) {
+    const { rows, reel, att, refBand, u } = ctx, gran = state.ds.granularity;
+    const cumArr = rows.map(() => null), target = rows.map(() => null);
+    res.lines.forEach(l => {
+      cumArr[l.i] = l.cumSaving;
+      if (act.expected) target[l.i] = Savings.targetAt(act.expected, l.att, gran, backcast);
+    });
+    const barColor = i => {
+      const v = state.actView; if (!v) return '#d3dadf';
+      if (v.keep.has(i)) return SAVE;
+      if (i >= v.impl[0] && i <= v.impl[1]) return IMPL_COLOR;
+      if (i >= v.refBand[0] && i <= v.refBand[1]) return '#00B4B7';
+      if (i >= v.rep[0] && i <= v.rep[1]) return rgba(SAVE, 0.35);
+      return '#d3dadf';
+    };
+    const extra = [{ range: state.actView.impl, hatch: IMPL_HATCH, edge: IMPL_COLOR, text: 'Travaux' }];
+    if (!full && charts.action) {
+      charts.action.data.datasets[2].data = target;
+      charts.action.data.datasets[3].data = cumArr;
+      charts.action.$extra = extra;
+      charts.action.update('none');
+      return;
+    }
+    const opts = baseOptions({ y2: true, yTitle: u });
+    opts.events = ['mousemove', 'mouseout'];
+    opts.animation = false;
+    opts.scales.y2.title = { display: true, text: `Économies cumulées (${u})` };
+    opts.scales.x = { ticks: { autoSkip: true, maxRotation: 60 } };
+    opts.plugins.legend = { labels: { generateLabels: chart => {
+      const hidden = !chart.isDatasetVisible(0);
+      const real = [['Réel · référence', '#00B4B7'], ['Réel · travaux', IMPL_COLOR], ['Réel · suivi', SAVE], ['Réel · hors périodes', '#d3dadf']]
+        .map(([text, c]) => ({ text, fillStyle: c, strokeStyle: c, lineWidth: 0, pointStyle: 'rect', hidden, datasetIndex: 0 }));
+      const others = Chart.defaults.plugins.legend.labels.generateLabels(chart).filter(l => l.datasetIndex > 0 && !(l.datasetIndex === 2 && !act.expected));
+      return [...real, ...others];
+    } } };
+    makeChart('action', $('chart-action'), {
+      data: {
+        labels: rows.map(r => periodLabel(r.date)),
+        datasets: [
+          { type: 'bar', label: 'Réel', data: reel, order: 4, backgroundColor: c => barColor(c.dataIndex) },
+          { type: 'line', label: "Attendu sans l'action (IPE)", data: att, borderColor: EXPECTED_LINE, backgroundColor: EXPECTED_LINE, borderDash: [6, 4], borderWidth: 2, pointRadius: 2, tension: 0, order: 3, spanGaps: false },
+          { type: 'line', label: 'Objectif (attendu − économies prévues)', data: target, borderColor: '#4f8f14', backgroundColor: '#4f8f14', borderDash: [2, 3], borderWidth: 2, pointRadius: 0, tension: 0, order: 2, spanGaps: false },
+          { type: 'line', label: 'Économies cumulées', data: cumArr, borderColor: '#212b36', backgroundColor: '#212b36', yAxisID: 'y2', tension: 0.2, pointRadius: 1.5, order: 1, spanGaps: false },
+        ],
+      },
+      plugins: [windowPlugin],
+      options: opts,
+    });
+    charts.action.$tl = 'action';
+    charts.action.$fixed = refBand;
+    charts.action.$extra = extra;
+    charts.action.update('none'); // sans animation, le premier rendu a eu lieu avant que les zones soient connues
+    bindTimelineMouse('action');
+  }
+
+  function exportAction() {
+    const r = state.actRes; if (!r || !r.res.n) return;
+    const n = (v, d = 0) => isFinite(v) ? v.toFixed(d).replace('.', ',') : '';
+    const L = r.res.lines, d = Math.abs(L[0]?.reel) < 100 ? 3 : 0, gran = state.ds.granularity, u = r.u;
+    const csv = [`Période;Réel (${u});Attendu (${u});Économie (${u});Économie (%);Économies cumulées (${u})${r.act.expected ? `;Objectif (${u})` : ''}`,
+      ...L.map(l => [l.date, n(l.reel, d), n(l.att, d), n(l.saving, d), n(l.saving / l.att * 100, 2), n(l.cumSaving, d)]
+        .concat(r.act.expected ? [n(Savings.targetAt(r.act.expected, l.att, gran, r.res.backcast), d)] : []).join(';'))].join('\r\n');
+    download(`action_${r.act.name.replace(/[^\w-]+/g, '_')}.csv`, '﻿' + csv, 'text/csv');
+  }
+
+  // Sauvegarde JSON : IPE et actions (l'ancien format, une simple liste d'IPE, reste lisible)
+  function exportAll() {
+    download('ipe_modeles.json', JSON.stringify({ models: state.models, actions: state.actions }, null, 2), 'application/json');
+  }
+  async function importAll(e) {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      const models = Array.isArray(data) ? data : data.models || [], actions = Array.isArray(data) ? [] : data.actions || [];
+      const ids = new Set(state.models.map(m => m.id)), aids = new Set(state.actions.map(a => a.id));
+      models.filter(m => m.id && m.coefs && !ids.has(m.id)).forEach(m => state.models.push(m));
+      actions.filter(a => a.id && a.implFrom && !aids.has(a.id)).forEach(a => state.actions.push(a));
+      if (!state.activeActionId && state.actions.length) state.activeActionId = state.actions[0].id;
+      await saveModels(); await saveActions();
+      renderSuivi(true); renderActions(true);
+    } catch { alert('Fichier JSON invalide.'); }
+    e.target.value = '';
+  }
+
   // ---------- Orchestration ----------
   function renderAll(resetDates = true) {
     renderDataTab();
@@ -1415,12 +1770,14 @@
     renderCorrelations();
     renderModelTab();
     renderSuivi(true);
+    renderActions(true);
   }
 
   function switchTab(name) {
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
     if (name === 'suivi' && state.ds) renderSuivi(true);
+    if (name === 'actions') renderActions(true);
     Object.values(charts).forEach(c => c.resize()); // Chart.js doit être redimensionné une fois l'onglet visible
   }
 
@@ -1486,16 +1843,22 @@
 
     $('btn-export-suivi').addEventListener('click', exportSuivi);
     document.querySelectorAll('#suivi-zoom button').forEach(b => b.addEventListener('click', () => zoomSuiviPreset(b.dataset.zoom)));
-    $('btn-export-models').addEventListener('click', () => download('ipe_modeles.json', JSON.stringify(state.models, null, 2), 'application/json'));
-    $('file-models').addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return;
-      try {
-        const list = JSON.parse(await f.text());
-        const ids = new Set(state.models.map(m => m.id));
-        list.filter(m => m.id && m.coefs && !ids.has(m.id)).forEach(m => state.models.push(m));
-        await saveModels(); renderSuivi(true);
-      } catch { alert('Fichier JSON invalide.'); }
-      e.target.value = '';
+    $('btn-export-models').addEventListener('click', exportAll);
+    $('file-models').addEventListener('change', importAll);
+
+    // Actions
+    $('btn-act-new').addEventListener('click', newAction);
+    $('btn-act-export').addEventListener('click', exportAll);
+    $('file-act-import').addEventListener('change', importAll);
+    $('btn-export-action').addEventListener('click', exportAction);
+    ['act-name', 'act-desc', 'act-exp', 'act-capex', 'act-status', 'act-model', 'act-exp-kind']
+      .forEach(id => $(id).addEventListener('change', () => actionFormChanged(true)));
+    // Travaux : déplacer un bord au-delà de l'autre entraîne l'autre (dates ISO, comparables comme chaînes)
+    $('act-impl-from').addEventListener('change', () => { if ($('act-impl-from').value > $('act-impl-to').value) $('act-impl-to').value = $('act-impl-from').value; actionFormChanged(true); });
+    $('act-impl-to').addEventListener('change', () => { if ($('act-impl-to').value < $('act-impl-from').value) $('act-impl-from').value = $('act-impl-to').value; actionFormChanged(true); });
+    $('act-rep-open').addEventListener('change', () => {
+      if ($('act-rep-open').checked && state.ds) { const [a] = getRange('act'); setRange('act', a, state.ds.rows.length - 1); }
+      actionFormChanged(true);
     });
   }
 
@@ -1511,6 +1874,8 @@
     state.settings = { crit: 'ipmvp', ...((await store.get('settings')) || {}) };
     state.models = (await store.get('models')) || [];
     state.activeModelId = (await store.get('activeModelId')) || state.models[0]?.id || null;
+    state.actions = (await store.get('actions')) || [];
+    state.activeActionId = (await store.get('activeActionId')) || state.actions[0]?.id || null;
     const ds = await store.get('ds');
     if (ds) { state.ds = ds; enrich(); }
     renderAll();

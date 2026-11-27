@@ -37,6 +37,29 @@ for (const s of scripts) {
   try { vm.runInContext(fs.readFileSync(path.join(dir, s), 'utf8'), ctx, { filename: s }); console.log('chargé', s); }
   catch (e) { errors.push(`${s} : ${e.stack.split('\n').slice(0, 2).join(' | ')}`); }
 }
+// Calcul des économies (js/savings.js) sur des cas connus
+const checks = `(() => {
+  const eq = (a, b, what) => { if (!(Math.abs(a - b) < 1e-9)) throw new Error(what + ' : ' + a + ' au lieu de ' + b); };
+  const m = { intercept: true, factors: ['x'], coefs: [10, 2], inv: [[0.5, 0], [0, 0.01]], df: 10, stats: { rmse: 1, n: 12 } };
+  const pts = [1, 2, 3].map(i => ({ i, date: '2025-0' + i + '-01', reel: 10 + 20 * i - 5, fv: { x: 10 * i } }));
+  pts.push({ i: 4, date: '2025-04-01', reel: 50, fv: null });
+  const r = Savings.compute(m, pts);
+  eq(r.n, 3, 'périodes'); eq(r.nOutDomain, 1, 'hors domaine'); eq(r.saving, 15, 'économies'); eq(r.lines[2].cumSaving, 15, 'cumul');
+  eq(r.se, Math.sqrt(3 + 9 * 0.5 + 3600 * 0.01), 'erreur type');
+  eq(Savings.compute(m, pts, { backcast: true }).saving, -15, 'économies post → ante');
+  const a = Savings.splitPeriods([0, 11], [12, 13], [10, 20]);
+  eq(a.keep.length, 7, 'suivi retenu'); eq(a.dropped.impl, 2, 'travaux retirés'); eq(a.dropped.ref, 2, 'référence retirée'); eq(+a.backcast, 0, 'sens');
+  const b = Savings.splitPeriods([12, 23], [8, 9], [0, 15]);
+  eq(+b.backcast, 1, 'sens post → ante'); eq(b.keep.length, 8, 'suivi avant travaux'); eq(b.dropped.wrongSide, 2, 'mauvais côté'); eq(b.dropped.ref, 4, 'référence retirée (post → ante)');
+  eq(+Savings.splitPeriods([0, 12], [12, 13], [14, 20]).refOverlapsImpl, 1, 'référence sur les travaux');
+  eq(Savings.expectedOver({ value: 120, kind: 'abs' }, { n: 6, totA: 1000 }, 'mois'), 60, 'prévu absolu');
+  eq(Savings.expectedOver({ value: 10, kind: 'pct' }, { n: 6, totA: 1000 }, 'mois'), 100, 'prévu en %');
+  eq(Savings.targetAt({ value: 120, kind: 'abs' }, 500, 'mois'), 490, 'objectif');
+  return 'ok';
+})()`;
+try { vm.runInContext(checks, ctx, { filename: 'controles' }); console.log('contrôles du calcul des économies : ok'); }
+catch (e) { errors.push('contrôles : ' + e.message); }
+
 setTimeout(() => {
   if (errors.length) { console.log('ERREURS :\n' + errors.join('\n')); process.exit(1); }
   console.log('Aucune erreur au chargement');
