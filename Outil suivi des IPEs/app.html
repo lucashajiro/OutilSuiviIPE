@@ -174,13 +174,14 @@
           <h3>Facteurs d'influence</h3>
           <div id="model-factors"></div>
           <details class="nl-box">
-            <summary>Facteurs non linéaires (seuil, carré)</summary>
-            <p class="muted small">Seuil : max(0, X − s), modèle à point de changement (talon puis pente au-delà du seuil s, ex. pompes à chaleur). Le seuil est recherché automatiquement et compte comme un paramètre estimé. Carré : X², ajouté avec X pour une courbe (ex. rendement qui baisse par grand froid), à utiliser avec prudence hors de la plage de référence.</p>
+            <summary>Facteurs non linéaires (seuil, carré, type de jour)</summary>
+            <p class="muted small">Seuil : max(0, X − s), modèle à point de changement (talon puis pente au-delà du seuil s, ex. pompes à chaleur). Le seuil est recherché automatiquement et compte comme un paramètre estimé. Carré : X², ajouté avec X pour une courbe (ex. rendement qui baisse par grand froid), à utiliser avec prudence hors de la plage de référence. Type de jour (données journalières) : X séparé en X les jours ouvrés, X les jours non ouvrés et un supplément les jours de relance (premier jour ouvré après une fermeture : lundi, lendemain de férié), car un bâtiment occupé, inoccupé ou en relance ne réagit pas de la même façon au climat. Ex. DJU.</p>
             <div class="row">
               <label>Facteur <select id="nl-base"></select></label>
               <select id="nl-kind">
                 <option value="seuil">Seuil : max(0, X − s)</option>
                 <option value="carre">Carré : X²</option>
+                <option value="jour">Par type de jour : ouvré, non ouvré, relance</option>
               </select>
               <button id="btn-nl-add" class="secondary">Ajouter</button>
             </div>

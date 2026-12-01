@@ -196,15 +196,18 @@ const Stats = (() => {
     const hours = opts.hours || open.map(o => (o ? 11 : 0));
     const isHoliday = opts.isHoliday || (iso => frenchHolidays(+iso.slice(0, 4)).has(iso));
     const start = parseISO(startIso), end = periodEnd(startIso, gran);
-    let jo = 0, total = 0, h = 0, hol = 0;
+    const isWork = d => open[d.getUTCDay()] && !isHoliday(iso(d));
+    // rel : jours de relance = premier jour ouvré après un ou plusieurs jours fermés (lundi, lendemain de férié…)
+    let jo = 0, total = 0, h = 0, hol = 0, rel = 0;
     for (let d = start; d <= end; d = addDays(d, 1)) {
       total++;
       const wd = d.getUTCDay(), di = iso(d);
       if (!open[wd]) continue;
       if (isHoliday(di)) { hol++; continue; }
       jo++; h += hours[wd];
+      if (!isWork(addDays(d, -1))) rel++;
     }
-    return { jo, jno: total - jo, total, hours: h, holidaysOnOpenDays: hol };
+    return { jo, jno: total - jo, rel, total, hours: h, holidaysOnOpenDays: hol };
   }
 
   // Valeur critique bilatérale du t de Student (ex. alpha = 0,05 -> 95 %)

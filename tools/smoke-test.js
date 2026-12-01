@@ -55,6 +55,12 @@ const checks = `(() => {
   eq(Savings.expectedOver({ value: 120, kind: 'abs' }, { n: 6, totA: 1000 }, 'mois'), 60, 'prévu absolu');
   eq(Savings.expectedOver({ value: 10, kind: 'pct' }, { n: 6, totA: 1000 }, 'mois'), 100, 'prévu en %');
   eq(Savings.targetAt({ value: 120, kind: 'abs' }, 500, 'mois'), 490, 'objectif');
+  // Jours de relance : premier jour ouvré après une fermeture (lundi, lendemain de férié)
+  eq(Stats.calendarCounts('2025-02-10', 'jour').rel, 1, 'relance un lundi');
+  eq(Stats.calendarCounts('2025-02-11', 'jour').rel, 0, 'pas de relance un mardi');
+  eq(Stats.calendarCounts('2025-04-21', 'jour').rel, 0, 'pas de relance un lundi férié');
+  eq(Stats.calendarCounts('2025-04-22', 'jour').rel, 1, 'relance au lendemain du lundi de Pâques');
+  eq(Stats.calendarCounts('2025-02-01', 'mois').rel, 4, 'relances en février 2025');
   return 'ok';
 })()`;
 try { vm.runInContext(checks, ctx, { filename: 'controles' }); console.log('contrôles du calcul des économies : ok'); }

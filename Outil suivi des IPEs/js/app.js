@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const DERIVED = ['Jours ouvrés', 'Jours non ouvrés', "Heures d'ouverture", 'Jours calendaires'];
+  const DERIVED = ['Jours ouvrés', 'Jours non ouvrés', 'Jours de relance', "Heures d'ouverture", 'Jours calendaires'];
   const COLORS = ['#00B4B7', '#5731AC', '#FDAE61', '#B2DF8A', '#FB9A99', '#6BAED6', '#990033', '#8f8d96'];
   const HILITE = '#FDAE61', EXCL = '#c9d2d9', INCOMPLETE = '#eef1f4', IGNORED = '#e4e8eb';
   const SAVE = '#7BC622', OVER = '#DF5327', EXPECTED_LINE = '#5731AC';
@@ -157,7 +157,7 @@
     ds.rows.forEach(r => {
       const c = Stats.calendarCounts(r.date, ds.granularity, opts);
       const set = (k, v) => { if (!userKeys.has(k)) r.values[k] = v; };
-      set('Jours ouvrés', c.jo); set('Jours non ouvrés', c.jno); set("Heures d'ouverture", c.hours); set('Jours calendaires', c.total);
+      set('Jours ouvrés', c.jo); set('Jours non ouvrés', c.jno); set('Jours de relance', c.rel); set("Heures d'ouverture", c.hours); set('Jours calendaires', c.total);
     });
     applyTransforms(ds);
     ds.rows.sort((a, b) => a.date.localeCompare(b.date));
@@ -166,8 +166,22 @@
   // Lignes utilisables pour un calcul : période complète, non exclue pour cette consommation, valeurs présentes
   // ---------- Facteurs non linéaires ----------
   // seuil : max(0, X − s) (modèle à point de changement, « 3P ») ; carre : X²
-  const tfVal = (t, x, sv = t.s) => (x == null || !isFinite(x)) ? null : t.kind === 'seuil' ? Math.max(0, x - sv) : x * x;
-  const tfKey = (base, kind) => (kind === 'seuil' ? `${base} au-delà du seuil` : `${base}²`);
+  // jo, jno, rel : X les jours ouvrés, non ouvrés ou de relance, 0 les autres jours (données journalières :
+  // la réponse au climat d'un bâtiment occupé, inoccupé ou en relance après fermeture n'est pas la même)
+  const DAY_TYPES = {
+    jo: { col: 'Jours ouvrés', key: 'jours ouvrés', label: 'jour ouvré' },
+    jno: { col: 'Jours non ouvrés', key: 'jours non ouvrés', label: 'jour non ouvré' },
+    rel: { col: 'Jours de relance', key: 'jours de relance', label: 'jour de relance' },
+  };
+  function tfVal(t, x, sv = t.s, r = null) {
+    if (x == null || !isFinite(x)) return null;
+    const dt = DAY_TYPES[t.kind];
+    if (dt) { const ind = r ? r.values[dt.col] : null; return ind == null || !isFinite(ind) ? null : x * ind; }
+    return t.kind === 'seuil' ? Math.max(0, x - sv) : x * x;
+  }
+  const tfKey = (base, kind) => (DAY_TYPES[kind] ? `${base} (${DAY_TYPES[kind].key})` : kind === 'seuil' ? `${base} au-delà du seuil` : `${base}²`);
+  // Libellé mathématique d'une forme (seuil éventuellement remplacé par une valeur testée)
+  const tfLabel = (t, sv = t.s) => (DAY_TYPES[t.kind] ? `${t.base} × [${DAY_TYPES[t.kind].label}]` : t.kind === 'seuil' ? `max(0, ${t.base} − ${fmt(sv, 1)})` : `${t.base}²`);
   const transformOf = k => (state.ds && (state.ds.transforms || []).find(t => t.key === k)) || null;
   function shade(c, f) { // f > 0 : vers le blanc, f < 0 : vers le noir
     const m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) return c;
@@ -182,19 +196,20 @@
       const bc = ds.columns.find(c => c.key === t.base);
       if (!bc) return;
       const base = bc.color || '#00B4B7';
-      ds.columns.push({ key: t.key, type: prevTypes[t.key] || 'facteur', transform: true, sid: t.key, color: t.kind === 'carre' ? shade(base, -0.35) : shade(base, 0.25) });
-      ds.rows.forEach(r => { r.values[t.key] = tfVal(t, r.values[t.base]); });
+      const tint = { carre: -0.35, seuil: 0.25, jo: -0.2, jno: 0.45, rel: -0.5 }[t.kind] ?? 0.25;
+      ds.columns.push({ key: t.key, type: prevTypes[t.key] || 'facteur', transform: true, sid: t.key, color: shade(base, tint) });
+      ds.rows.forEach(r => { r.values[t.key] = tfVal(t, r.values[t.base], t.s, r); });
     });
   }
   const isSeuil = k => transformOf(k)?.kind === 'seuil';
   // Libellé mathématique d'un terme (le seuil peut être remplacé par une valeur testée)
   function termLabel(k, ov = {}) {
     const t = transformOf(k); if (!t) return k;
-    return t.kind === 'seuil' ? `max(0, ${t.base} − ${fmt(ov[k] ?? t.s, 1)})` : `${t.base}²`;
+    return tfLabel(t, ov[k] ?? t.s);
   }
   // Valeur d'un facteur, avec éventuellement un seuil testé à la place du seuil enregistré
   function fval(r, k, unit, ov) {
-    if (ov && ov[k] != null) { const t = transformOf(k); if (t) return tfVal(t, val(r, t.base, unit), ov[k]); }
+    if (ov && ov[k] != null) { const t = transformOf(k); if (t) return tfVal(t, val(r, t.base, unit), ov[k], r); }
     return val(r, k, unit);
   }
 
@@ -984,7 +999,7 @@
     if (bases.includes(cur)) $('nl-base').value = cur;
     const list = ds.transforms || [];
     $('nl-list').innerHTML = list.length ? '<tr><th>Facteur</th><th>Forme</th><th>Seuil s</th><th></th></tr>' + list.map((t, i) => `
-      <tr><td>${esc(t.base)}</td><td>${t.kind === 'seuil' ? 'max(0, X − s)' : 'X²'}</td>
+      <tr><td>${esc(t.base)}</td><td>${DAY_TYPES[t.kind] ? `X × [${DAY_TYPES[t.kind].label}]` : t.kind === 'seuil' ? 'max(0, X − s)' : 'X²'}</td>
       <td>${t.kind === 'seuil' ? `<input type="number" step="0.1" class="num" data-s="${i}" value="${t.s}"> <button class="secondary" data-opt="${i}" title="Rechercher le seuil qui minimise l'erreur du modèle">Optimiser</button>` : '–'}</td>
       <td><button class="link" data-del="${i}" title="Supprimer">✕</button></td></tr>`).join('') : '';
     $('nl-list').querySelectorAll('input[data-s]').forEach(inp => inp.addEventListener('change', async () => {
@@ -1014,6 +1029,7 @@
   async function addTransform() {
     const ds = state.ds, base = $('nl-base').value, kind = $('nl-kind').value;
     if (!base) return;
+    if (kind === 'jour') return addDayTypeSplit(base);
     const key = tfKey(base, kind);
     if ((ds.transforms || []).some(t => t.key === key)) { msg('model-msg', 'Ce facteur existe déjà (voir la liste).', 'err'); return; }
     ds.transforms = ds.transforms || [];
@@ -1032,6 +1048,28 @@
       await transformsChanged([key, base], []);
       msg('model-msg', `Facteur « ${base}² » ajouté avec « ${base} » (modèle quadratique). Attention à l'extrapolation hors de la plage de référence.`, 'ok');
     }
+  }
+
+  // Répartition d'un facteur par type de jour : X les jours ouvrés, X les jours non ouvrés, X les jours de relance.
+  // X = X(ouvrés) + X(non ouvrés) : le facteur d'origine est décoché pour éviter la colinéarité.
+  // X(relance) est un supplément ajouté à X(ouvrés) les jours de relance.
+  async function addDayTypeSplit(base) {
+    const ds = state.ds;
+    if (ds.granularity !== 'jour') {
+      msg('model-msg', `La répartition par type de jour demande des données journalières (données actuelles au pas « ${ds.granularity} ») : sur une semaine ou un mois, on ne sait pas quels jours portent le facteur.`, 'err');
+      return;
+    }
+    if (DAY_TYPES[transformOf(base)?.kind] || Object.values(DAY_TYPES).some(d => d.col === base)) {
+      msg('model-msg', 'Ce facteur ne peut pas être réparti par type de jour.', 'err'); return;
+    }
+    ds.transforms = ds.transforms || [];
+    const keys = Object.keys(DAY_TYPES).map(kind => {
+      const key = tfKey(base, kind);
+      if (!ds.transforms.some(t => t.key === key)) ds.transforms.push({ key, base, kind, s: 0 });
+      return key;
+    });
+    await transformsChanged([...keys, 'Jours ouvrés'].filter(k => cols('facteur').includes(k) || keys.includes(k)), [base]);
+    msg('model-msg', `« ${base} » réparti par type de jour : ${keys.map(k => `« ${k} »`).join(', ')}, cochés avec « Jours ouvrés » à la place de « ${base} ». Le terme de relance s'ajoute au terme des jours ouvrés les jours de relance (lundi, lendemain de férié) ; le décocher s'il n'est pas significatif.`, 'ok');
   }
 
   function fitModel() {
@@ -1288,14 +1326,14 @@
     if (!unitAvailable(unit)) return { error: `Cet IPE est en ${u} : renseigne les informations du site nécessaires (onglet Données).` };
     const rows = state.ds.rows;
     // Valeur d'un facteur selon la forme enregistrée dans l'IPE (seuil figé)
-    const fvOf = (r, f) => (tfs[f] ? tfVal(tfs[f], val(r, tfs[f].base, unit)) ?? NaN : val(r, f, unit));
+    const fvOf = (r, f) => (tfs[f] ? tfVal(tfs[f], val(r, tfs[f].base, unit), tfs[f].s, r) ?? NaN : val(r, f, unit));
     const inDomain = r => m.factors.every(f => isFinite(fvOf(r, f))) && (!m.nonZero || val(r, m.nonZero, unit) !== 0);
     const fvAt = i => (inDomain(rows[i]) ? Object.fromEntries(m.factors.map(f => [f, fvOf(rows[i], f)])) : null);
     const reel = rows.map(r => val(r, tk, unit));
     const att = rows.map((r, i) => { const fv = fvAt(i); return fv ? Stats.predict(m, fv) : NaN; });
     // Périodes à comparer (périodes exclues du tableau de données ignorées)
     const points = idx => idx.filter(i => !rows[i].excluded).map(i => ({ i, date: rows[i].date, reel: reel[i], fv: fvAt(i) }));
-    const formula = `${label(tk, unit)} = f(${m.factors.map(f => (tfs[f] ? (tfs[f].kind === 'seuil' ? `max(0, ${tfs[f].base} − ${fmt(tfs[f].s, 1)})` : `${tfs[f].base}²`) : f)).join(', ')})`;
+    const formula = `${label(tk, unit)} = f(${m.factors.map(f => (tfs[f] ? tfLabel(tfs[f]) : f)).join(', ')})`;
     // Nombre de périodes dont un facteur sort de la plage de la référence (extrapolation)
     const nExtrapolated = lines => (m.factorRange ? lines.filter(l => Object.entries(m.factorRange).some(([bk, [lo, hi]]) => { const v = val(rows[l.i], bk, unit); return v < lo - 1e-9 || v > hi + 1e-9; })).length : 0);
     const extrapolationNote = k => `${k} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence${Object.values(tfs).some(t => t.kind === 'carre') ? ' (surtout avec un terme au carré)' : ''}`;

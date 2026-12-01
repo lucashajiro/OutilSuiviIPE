@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.12.0)
+# IPE Builder – extension Chrome (prototype v0.13.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -22,6 +22,7 @@ Pour installer une nouvelle version publiée sur GitHub, clique sur le bouton **
 
 - Jours ouvrés : jours ouverts selon les horaires du site, hors jours fériés du pays (si la case est cochée).
 - Jours non ouvrés : les autres jours de la période.
+- Jours de relance : premier jour ouvré après un ou plusieurs jours fermés (en général le lundi, ou le lendemain d'un jour férié). En journalier, 1 ce jour-là et 0 sinon ; en hebdomadaire ou mensuel, leur nombre dans la période.
 - Heures d'ouverture : somme des plages horaires des jours ouvrés (utile pour un site ouvert 7j/7 aux horaires variables).
 - Jours calendaires : nombre total de jours de la période (ignoré par défaut).
 - Jours fériés : bibliothèque date-holidays (207 pays, calculés pour n'importe quelle année, hors ligne). Niveau national uniquement : les fêtes locales (ex. saint patron d'une ville) ne sont pas prises en compte.
@@ -135,3 +136,14 @@ Les IPE sont enregistrés dans le stockage local de Chrome et restent disponible
   - statut de l'action (prévue, en cours, réalisée, vérifiée), notes, export CSV du détail par période.
 - L'export JSON contient maintenant les IPE et les actions (« Exporter IPE et actions »). Les anciens fichiers, avec seulement des IPE, s'importent toujours.
 - Le calcul réel vs attendu est regroupé dans `js/savings.js`, commun aux onglets Suivi et Actions, et vérifié par `tools/smoke-test.js`. Les résultats de l'onglet Suivi sont inchangés.
+
+## Nouveautés v0.13
+
+- **Répartition d'un facteur par type de jour** (Modèle & SER, « Facteurs non linéaires », données journalières) : un facteur X, typiquement les DJU, est remplacé par :
+  - X les jours ouvrés (0 les autres jours) ;
+  - X les jours non ouvrés ;
+  - X les jours de relance, en supplément des jours ouvrés.
+
+  Un bâtiment occupé, inoccupé ou en relance après une fermeture ne réagit pas de la même façon au froid. On obtient par exemple : conso = a + b × jours ouvrés + c × DJU[ouvré] + d × DJU[non ouvré] + e × DJU[relance]. Les trois termes sont cochés avec « Jours ouvrés » et le facteur d'origine est décoché (il est la somme des deux premiers termes). Décocher le terme de relance s'il n'est pas significatif.
+- Nouvelle variable calculée **Jours de relance** (voir « Jours ouvrés, non ouvrés, heures d'ouverture »).
+- La répartition par type de jour n'est proposée qu'en données journalières : sur une semaine ou un mois, on ne sait pas quels jours portent le facteur.
