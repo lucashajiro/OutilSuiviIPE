@@ -42,7 +42,7 @@ const SampleData = (() => {
       ['Éclairage (kWh)', 'conso'], ['Prises & IT (kWh)', 'conso'],
       ['DJU chauffage', 'facteur'], ['DJU climatisation', 'facteur'],
     ].map(([key, type]) => ({ key, type, color: SAMPLE_COLORS[key] }));
-    return { name: 'Site exemple – Bureaux Paris', siteUuid: 'exemple', granularity: 'mois', columns, rows };
+    return { name: typeof I18n !== 'undefined' ? I18n.t('Site exemple – Bureaux Paris') : 'Site exemple – Bureaux Paris', siteUuid: 'exemple', granularity: 'mois', columns, rows };
   }
   return { make };
 })();

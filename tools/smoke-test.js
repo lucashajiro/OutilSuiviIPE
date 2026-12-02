@@ -66,6 +66,17 @@ const checks = `(() => {
 try { vm.runInContext(checks, ctx, { filename: 'controles' }); console.log('contrôles du calcul des économies : ok'); }
 catch (e) { errors.push('contrôles : ' + e.message); }
 
+// Dictionnaire anglais (js/i18n-en*.js) : mêmes {variables} dans le texte français et sa traduction
+for (const f of fs.readdirSync(path.join(dir, 'js')).filter(f => /^i18n-en.*\.js$/.test(f))) {
+  const entries = {};
+  try { vm.runInNewContext(fs.readFileSync(path.join(dir, 'js', f), 'utf8'), { I18n: { add: (l, e) => Object.assign(entries, e) } }); }
+  catch (e) { errors.push(`${f} : ${e.message}`); continue; }
+  const vars = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
+  const bad = Object.entries(entries).filter(([k, v]) => typeof v !== 'string' || vars(k) !== vars(v)).map(([k]) => k);
+  if (bad.length) errors.push(`${f} : variables différentes entre français et anglais pour ${bad.length} texte(s) : ${bad.slice(0, 5).join(' | ')}`);
+  else console.log(`traductions ${f} : ${Object.keys(entries).length} textes, variables cohérentes`);
+}
+
 setTimeout(() => {
   if (errors.length) { console.log('ERREURS :\n' + errors.join('\n')); process.exit(1); }
   console.log('Aucune erreur au chargement');

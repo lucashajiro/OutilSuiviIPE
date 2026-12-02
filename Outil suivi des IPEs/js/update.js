@@ -11,6 +11,7 @@
   const DIR = 'Outil suivi des IPEs'; // dossier de l'extension dans le dépôt
   const API = `https://api.github.com/repos/${REPO}`;
   const RAW = `https://raw.githubusercontent.com/${REPO}`;
+  const t = (s, v) => (typeof I18n !== 'undefined' ? I18n.t(s, v) : s);
   const enc = p => p.split('/').map(encodeURIComponent).join('/');
 
   const $ = id => document.getElementById(id);
@@ -53,9 +54,9 @@
 
   async function getJSON(url) {
     const r = await fetch(url, { cache: 'no-store' });
-    if (r.status === 404) throw new Error('dépôt introuvable (est-il bien public ?)');
-    if (r.status === 403) throw new Error('limite de requêtes GitHub atteinte, réessayer dans une heure');
-    if (!r.ok) throw new Error(`GitHub a répondu ${r.status}`);
+    if (r.status === 404) throw new Error(t('dépôt introuvable (est-il bien public ?)'));
+    if (r.status === 403) throw new Error(t('limite de requêtes GitHub atteinte, réessayer dans une heure'));
+    if (!r.ok) throw new Error(t('GitHub a répondu {s}', { s: r.status }));
     return r.json();
   }
 
@@ -107,9 +108,9 @@
     if (dir && !(await isExtensionDir(dir))) dir = null;
     if (!dir) {
       // Pas d'alert() ici : la boîte de dialogue consomme le clic et Chrome refuse ensuite le sélecteur
-      setStatus(`Sélectionne le dossier « ${DIR} » (celui qui contient manifest.json), puis autorise la modification. Ce choix est mémorisé.`);
+      setStatus(t('Sélectionne le dossier « {dir} » (celui qui contient manifest.json), puis autorise la modification. Ce choix est mémorisé.', { dir: DIR }));
       dir = await window.showDirectoryPicker({ id: 'ipe-extension', mode: 'readwrite' });
-      if (!(await isExtensionDir(dir))) throw new Error("ce dossier n'est pas celui de l'extension (manifest.json absent ou différent)");
+      if (!(await isExtensionDir(dir))) throw new Error(t("ce dossier n'est pas celui de l'extension (manifest.json absent ou différent)"));
       await saveHandle(dir);
     }
     return dir;
@@ -124,31 +125,31 @@
       // En premier : le sélecteur de dossier et la demande d'autorisation exigent un clic récent
       const dir = await getDir();
 
-      setStatus('Recherche de la dernière version…');
+      setStatus(t('Recherche de la dernière version…'));
       const commit = await getJSON(`${API}/commits/${BRANCH}`);
       const tree = await getJSON(`${API}/git/trees/${commit.sha}?recursive=1`);
-      if (tree.truncated) throw new Error('liste de fichiers GitHub incomplète');
+      if (tree.truncated) throw new Error(t('liste de fichiers GitHub incomplète'));
       const prefix = DIR + '/';
       const remote = tree.tree
         .filter(e => e.type === 'blob' && e.path.startsWith(prefix))
         .map(e => ({ path: e.path.slice(prefix.length), repoPath: e.path, sha: e.sha }));
-      if (!remote.some(f => f.path === 'manifest.json')) throw new Error(`manifest.json introuvable dans « ${DIR} » sur GitHub`);
+      if (!remote.some(f => f.path === 'manifest.json')) throw new Error(t('manifest.json introuvable dans « {dir} » sur GitHub', { dir: DIR }));
 
-      setStatus('Comparaison des fichiers…');
+      setStatus(t('Comparaison des fichiers…'));
       const changed = [];
       for (const f of remote) {
         const local = await readFile(dir, f.path);
         if (!local || ((await gitSha(local)) !== f.sha && (await gitSha(toLF(local))) !== f.sha)) changed.push(f);
       }
-      if (!changed.length) { setStatus(`À jour (version ${localVersion()})`, 'ok'); return; }
+      if (!changed.length) { setStatus(t('À jour (version {v})', { v: localVersion() }), 'ok'); return; }
 
       // Téléchargement complet et vérifié avant toute écriture : en cas d'échec, rien n'est modifié
-      setStatus(`Téléchargement de ${changed.length} fichier(s)…`);
+      setStatus(t('Téléchargement de {n} fichier(s)…', { n: changed.length }));
       const files = await Promise.all(changed.map(async f => {
         const r = await fetch(`${RAW}/${commit.sha}/${enc(f.repoPath)}`, { cache: 'no-store' });
-        if (!r.ok) throw new Error(`téléchargement de ${f.path} impossible (${r.status})`);
+        if (!r.ok) throw new Error(t('téléchargement de {f} impossible ({s})', { f: f.path, s: r.status }));
         const bytes = await r.arrayBuffer();
-        if ((await gitSha(bytes)) !== f.sha) throw new Error(`fichier ${f.path} corrompu au téléchargement`);
+        if ((await gitSha(bytes)) !== f.sha) throw new Error(t('fichier {f} corrompu au téléchargement', { f: f.path }));
         return { ...f, bytes };
       }));
       const mf = files.find(f => f.path === 'manifest.json');
@@ -159,33 +160,33 @@
       // modifications pas encore publiées (ex. dans un clone git où l'on développe).
       const cmp = cmpVersion(localVersion(), newVersion);
       const warning = cmp > 0
-        ? `⚠ ATTENTION : la version installée (${localVersion()}) est PLUS RÉCENTE que celle de GitHub (${newVersion}).\n` +
-          'Si ce dossier contient des modifications pas encore publiées sur GitHub, elles seront DÉFINITIVEMENT PERDUES.\n\n'
+        ? t('⚠ ATTENTION : la version installée ({v}) est PLUS RÉCENTE que celle de GitHub ({nv}).', { v: localVersion(), nv: newVersion }) + '\n' +
+          t('Si ce dossier contient des modifications pas encore publiées sur GitHub, elles seront DÉFINITIVEMENT PERDUES.') + '\n\n'
         : cmp === 0
-          ? `⚠ Même numéro de version (${newVersion}) mais des fichiers diffèrent de GitHub.\n` +
-            "S'il s'agit de modifications locales pas encore publiées, elles seront perdues.\n\n"
+          ? t('⚠ Même numéro de version ({nv}) mais des fichiers diffèrent de GitHub.', { nv: newVersion }) + '\n' +
+            t("S'il s'agit de modifications locales pas encore publiées, elles seront perdues.") + '\n\n'
           : '';
-      if (!confirm(warning + `Version installée : ${localVersion()}\nVersion GitHub : ${newVersion}\n\n` +
-                   `${changed.length} fichier(s) à remplacer par la version GitHub :\n${list}\n\n` +
-                   "L'extension se rechargera ensuite (les IPE enregistrés sont conservés). Continuer ?")) {
-        setStatus('Mise à jour annulée'); return;
+      if (!confirm(warning + t('Version installée : {v}', { v: localVersion() }) + '\n' + t('Version GitHub : {nv}', { nv: newVersion }) + '\n\n' +
+                   t('{n} fichier(s) à remplacer par la version GitHub :', { n: changed.length }) + `\n${list}\n\n` +
+                   t("L'extension se rechargera ensuite (les IPE enregistrés sont conservés). Continuer ?"))) {
+        setStatus(t('Mise à jour annulée')); return;
       }
       // Version locale plus récente : seconde confirmation, la perte de travail étant irréversible
-      if (cmp > 0 && !confirm(`Confirmer le retour à la version ${newVersion} de GitHub ? Les fichiers locaux listés seront écrasés.`)) {
-        setStatus('Mise à jour annulée'); return;
+      if (cmp > 0 && !confirm(t('Confirmer le retour à la version {nv} de GitHub ? Les fichiers locaux listés seront écrasés.', { nv: newVersion }))) {
+        setStatus(t('Mise à jour annulée')); return;
       }
 
-      setStatus('Installation…');
+      setStatus(t('Installation…'));
       files.sort((a, b) => (a.path === 'manifest.json') - (b.path === 'manifest.json')); // manifest en dernier
       for (const f of files) await writeFile(dir, f.path, f.bytes);
 
-      setStatus(`Version ${newVersion} installée, redémarrage…`, 'ok');
+      setStatus(t('Version {nv} installée, redémarrage…', { nv: newVersion }), 'ok');
       await chrome.storage.local.set({ reopenAfterUpdate: true }); // background.js rouvre l'application
       setTimeout(() => chrome.runtime.reload(), 800);
     } catch (e) {
-      if (e && e.name === 'AbortError') setStatus('Mise à jour annulée');
-      else if (e && (e.name === 'SecurityError' || e.name === 'NotAllowedError')) setStatus('Chrome a bloqué le choix du dossier : clique à nouveau sur « Mettre à jour ».', 'err');
-      else setStatus('Échec : ' + (e && e.message ? e.message : e), 'err');
+      if (e && e.name === 'AbortError') setStatus(t('Mise à jour annulée'));
+      else if (e && (e.name === 'SecurityError' || e.name === 'NotAllowedError')) setStatus(t('Chrome a bloqué le choix du dossier : clique à nouveau sur « Mettre à jour ».'), 'err');
+      else setStatus(t('Échec : {e}', { e: e && e.message ? e.message : e }), 'err');
     } finally {
       busy = false; $('btn-update').disabled = false;
     }
@@ -199,7 +200,7 @@
       const v = (await r.json()).version;
       if (cmpVersion(v, localVersion()) > 0) {
         $('btn-update').classList.add('has-update');
-        setStatus(`Version ${v} disponible`);
+        setStatus(t('Version {v} disponible', { v }));
       }
     } catch { /* hors ligne : rien à signaler */ }
   }

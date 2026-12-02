@@ -3,6 +3,8 @@
 // Aucune dépendance : fonctions pures, testables hors navigateur.
 
 const Stats = (() => {
+  // Messages traduits dans l'application (js/i18n.js), en français hors navigateur
+  const tr = (s, v) => (typeof I18n !== 'undefined' ? I18n.t(s, v) : s.replace(/\{(\w+)\}/g, (m, k) => (v && v[k] != null ? v[k] : m)));
   const sum = a => a.reduce((s, v) => s + v, 0);
   const mean = a => sum(a) / a.length;
 
@@ -89,14 +91,14 @@ const Stats = (() => {
     const cols = (intercept ? [Array(n).fill(1)] : []).concat(names.map(k => X[k]));
     const terms = (intercept ? ['Constante'] : []).concat(names);
     const p = cols.length;
-    if (n <= p + extra) return { error: `Pas assez de points (${n}) pour ${p + extra} paramètres.` };
+    if (n <= p + extra) return { error: tr('Pas assez de points ({n}) pour {p} paramètres.', { n, p: p + extra }) };
 
     const XtX = Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) => {
       let s = 0; for (let r = 0; r < n; r++) s += cols[i][r] * cols[j][r]; return s;
     }));
     const Xty = cols.map(c => { let s = 0; for (let r = 0; r < n; r++) s += c[r] * y[r]; return s; });
     const inv = invert(XtX);
-    if (!inv) return { error: 'Facteurs colinéaires (ou constants) : impossible de calculer le modèle. Retirez un facteur.' };
+    if (!inv) return { error: tr('Facteurs colinéaires (ou constants) : impossible de calculer le modèle. Retirez un facteur.') };
 
     const beta = inv.map(row => sum(row.map((v, j) => v * Xty[j])));
     const predicted = Array.from({ length: n }, (_, r) => sum(cols.map((c, i) => beta[i] * c[r])));

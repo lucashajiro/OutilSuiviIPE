@@ -1,6 +1,9 @@
 // IPE Builder — logique de l'interface
 (() => {
   'use strict';
+  // Langue : textes statiques de app.html traduits avant tout rendu ; t() pour les textes générés ici
+  const t = I18n.t, tk = I18n.tk, FR = I18n.lang === 'fr';
+  I18n.translateDom(document.body);
   const $ = id => document.getElementById(id);
   const DERIVED = ['Jours ouvrés', 'Jours non ouvrés', 'Jours de relance', "Heures d'ouverture", 'Jours calendaires'];
   const COLORS = ['#00B4B7', '#5731AC', '#FDAE61', '#B2DF8A', '#FB9A99', '#6BAED6', '#990033', '#8f8d96'];
@@ -8,7 +11,8 @@
   const SAVE = '#7BC622', OVER = '#DF5327', EXPECTED_LINE = '#5731AC';
   // Seuils ASHRAE Guideline 14 (mensuel) ; pour jour/semaine on applique les seuils horaires, plus tolérants
   const THRESH = { mois: { cv: 0.15, nmbe: 0.05 }, semaine: { cv: 0.30, nmbe: 0.10 }, jour: { cv: 0.30, nmbe: 0.10 } };
-  const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+  const DAY_NAMES = FR ? ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
+    : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
   const UNITS = {
     kWh: { label: 'kWh', need: [] },
@@ -39,18 +43,25 @@
   const saveActionsSoon = () => { clearTimeout(saveActionsTimer); saveActionsTimer = setTimeout(saveActions, 300); };
 
   // ---------- Formatage ----------
-  const nf = d => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const nf = d => new Intl.NumberFormat(I18n.locale, { minimumFractionDigits: d, maximumFractionDigits: d });
   const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? '–' : nf(d).format(v);
-  const pct = (v, d = 1) => (v == null || !isFinite(v)) ? '–' : nf(d).format(v * 100) + ' %';
+  const PCT = FR ? ' %' : '%'; // espace avant % en français seulement
+  const pct = (v, d = 1) => (v == null || !isFinite(v)) ? '–' : nf(d).format(v * 100) + PCT;
+  // « libellé : valeur » (espace avant les deux-points en français seulement)
+  const kv = (a, b) => `${a}${FR ? ' : ' : ': '}${b}`;
+  const quote = s => (FR ? `« ${s} »` : `“${s}”`);
   const smartFmt = v => { const a = Math.abs(v); return fmt(v, a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 7); };
   const autoFmt = v => { if (Number.isInteger(v)) return fmt(v, 0); const a = Math.abs(v); return fmt(v, a >= 1000 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3); };
-  const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const MONTHS = FR ? ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+    : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function periodLabel(iso, gran = state.ds?.granularity) {
     const [y, m, d] = iso.split('-');
     if (gran === 'mois') return `${MONTHS[+m - 1]} ${y}`;
-    if (gran === 'semaine') return `sem. ${d}/${m}/${y}`;
+    if (gran === 'semaine') return `${FR ? 'sem.' : 'wk'} ${d}/${m}/${y}`;
     return `${d}/${m}/${y}`;
   }
+  // Pas de temps affiché (les codes 'mois', 'semaine', 'jour' restent internes)
+  const granName = g => ({ mois: t('mois'), semaine: t('semaine'), jour: t('jour') }[g] || g);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function msg(el, text, kind = '') { const e = $(el); e.textContent = text; e.className = 'msg ' + kind; }
   const signed = v => (v > 0 ? '+' : '') + autoFmt(v);
@@ -102,10 +113,12 @@
     if (v == null || !isFinite(v)) return NaN;
     return colType(k) === 'conso' && unit !== 'kWh' ? v * unitFactor(unit, r.date) : v;
   }
+  // Nom affiché d'une colonne : les clés restent en français dans les données, seul l'affichage est traduit
   function label(k, unit = curUnit()) {
-    if (colType(k) !== 'conso' || unit === 'kWh') return k;
+    const name = colName(k);
+    if (colType(k) !== 'conso' || unit === 'kWh') return name;
     const u = UNITS[unit].label;
-    return /\(kWh\)/.test(k) ? k.replace('(kWh)', `(${u})`) : `${k} (${u})`;
+    return /\(kWh\)/.test(name) ? name.replace('(kWh)', `(${u})`) : `${name} (${u})`;
   }
   const exclFor = y => new Set((state.ds.excl && state.ds.excl[y]) || []);
   const colOf = k => state.ds.columns.find(c => c.key === k);
@@ -180,9 +193,17 @@
     return t.kind === 'seuil' ? Math.max(0, x - sv) : x * x;
   }
   const tfKey = (base, kind) => (DAY_TYPES[kind] ? `${base} (${DAY_TYPES[kind].key})` : kind === 'seuil' ? `${base} au-delà du seuil` : `${base}²`);
+  // Nom affiché d'un facteur dérivé (identique à tfKey en français)
+  const tfName = (base, kind) => (DAY_TYPES[kind] ? `${tk(base)} (${t(DAY_TYPES[kind].key)})` : kind === 'seuil' ? t('{base} au-delà du seuil', { base: tk(base) }) : `${tk(base)}²`);
   // Libellé mathématique d'une forme (seuil éventuellement remplacé par une valeur testée)
-  const tfLabel = (t, sv = t.s) => (DAY_TYPES[t.kind] ? `${t.base} × [${DAY_TYPES[t.kind].label}]` : t.kind === 'seuil' ? `max(0, ${t.base} − ${fmt(sv, 1)})` : `${t.base}²`);
-  const transformOf = k => (state.ds && (state.ds.transforms || []).find(t => t.key === k)) || null;
+  const tfLabel = (tf, sv = tf.s) => (DAY_TYPES[tf.kind] ? `${tk(tf.base)} × [${t(DAY_TYPES[tf.kind].label)}]` : tf.kind === 'seuil' ? `max(0, ${tk(tf.base)} − ${fmt(sv, 1)})` : `${tk(tf.base)}²`);
+  const transformOf = k => (state.ds && (state.ds.transforms || []).find(x => x.key === k)) || null;
+  // Nom affiché d'une colonne (tfs : formes enregistrées dans un IPE, à défaut celles des données chargées)
+  function colName(k, tfs = null) {
+    if (FR) return k;
+    const tf = (tfs && tfs[k]) || transformOf(k);
+    return tf ? tfName(tf.base, tf.kind) : tk(k);
+  }
   function shade(c, f) { // f > 0 : vers le blanc, f < 0 : vers le noir
     const m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) return c;
     const n = parseInt(m[1], 16), ch = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)));
@@ -204,8 +225,8 @@
   const isSeuil = k => transformOf(k)?.kind === 'seuil';
   // Libellé mathématique d'un terme (le seuil peut être remplacé par une valeur testée)
   function termLabel(k, ov = {}) {
-    const t = transformOf(k); if (!t) return k;
-    return tfLabel(t, ov[k] ?? t.s);
+    const tf = transformOf(k); if (!tf) return tk(k);
+    return tfLabel(tf, ov[k] ?? tf.s);
   }
   // Valeur d'un facteur, avec éventuellement un seuil testé à la place du seuil enregistré
   function fval(r, k, unit, ov) {
@@ -251,7 +272,7 @@
 
   function parseCSV(text, name) {
     const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
-    if (lines.length < 2) throw new Error("Il faut au moins une ligne d'en-tête et une ligne de données.");
+    if (lines.length < 2) throw new Error(t("Il faut au moins une ligne d'en-tête et une ligne de données."));
     const h = lines[0];
     const sep = h.includes('\t') ? '\t' : h.includes(';') ? ';' : ',';
     const header = h.split(sep).map(s => s.trim().replace(/^"|"$/g, ''));
@@ -264,12 +285,12 @@
       header.slice(1).forEach((k, j) => { const v = parseNumber(cells[j + 1]); values[k] = isFinite(v) ? v : null; });
       rows.push({ date, values });
     });
-    if (!rows.length) throw new Error('Aucune date reconnue dans la première colonne.');
+    if (!rows.length) throw new Error(t('Aucune date reconnue dans la première colonne.'));
     rows.sort((a, b) => a.date.localeCompare(b.date));
     const columns = header.slice(1).filter(k => k).map(k => ({ key: k, type: guessType(k) }));
     return {
-      ds: { name: name || 'Site importé', granularity: guessGranularity(rows.map(r => r.date)), columns, rows, site: defaultSite() },
-      warning: bad.length ? `Lignes ignorées (date non reconnue) : ${bad.slice(0, 10).join(', ')}${bad.length > 10 ? '…' : ''}` : '',
+      ds: { name: name || t('Site importé'), granularity: guessGranularity(rows.map(r => r.date)), columns, rows, site: defaultSite() },
+      warning: bad.length ? t('Lignes ignorées (date non reconnue) : {lines}', { lines: bad.slice(0, 10).join(', ') + (bad.length > 10 ? '…' : '') }) : '',
     };
   }
 
@@ -316,26 +337,31 @@
     await saveDs();
     renderAll();
     switchTab('donnees');
-    const excl = nExcl ? ` ${nExcl} période(s) incomplète(s) exclue(s) des calculs (décochées dans le tableau).` : '';
-    msg('import-msg', `${ds.rows.length} périodes chargées (${periodLabel(ds.rows[0].date)} → ${periodLabel(ds.rows.at(-1).date)}).${excl} ${note}`, note ? 'err' : 'ok');
+    const excl = nExcl ? ' ' + t('{n} période(s) incomplète(s) exclue(s) des calculs (décochées dans le tableau).', { n: nExcl }) : '';
+    msg('import-msg', `${t('{n} périodes chargées ({from} → {to}).', { n: ds.rows.length, from: periodLabel(ds.rows[0].date), to: periodLabel(ds.rows.at(-1).date) })}${excl} ${note}`, note ? 'err' : 'ok');
   }
 
+  // Erreurs de l'extraction (extract.js, background.js), en français : traduites à l'affichage
+  function importError(e) {
+    const m = /^Lecture impossible : ([\s\S]*)$/.exec(e);
+    return m ? t('Lecture impossible : {e}', { e: m[1] }) : t(e);
+  }
   // Données envoyées par le bouton de l'extension depuis le dashboard Smart Impulse
   async function consumePending() {
     const p = await store.get('pendingImport');
     if (!p) return;
     await store.set('pendingImport', null);
     if (Date.now() - (p.at || 0) > 5 * 60 * 1000) return; // import ancien : ignoré
-    if (p.error) { switchTab('donnees'); msg('import-msg', p.error, 'err'); return; }
-    if (!p.ds.rows.length) { msg('import-msg', 'Le graphique du dashboard ne contient aucune donnée.', 'err'); return; }
-    await loadDataset(p.ds, p.ds.site ? '' : '(Informations du site non récupérées : valeurs par défaut.)');
+    if (p.error) { switchTab('donnees'); msg('import-msg', importError(p.error), 'err'); return; }
+    if (!p.ds.rows.length) { msg('import-msg', t('Le graphique du dashboard ne contient aucune donnée.'), 'err'); return; }
+    await loadDataset(p.ds, p.ds.site ? '' : t('(Informations du site non récupérées : valeurs par défaut.)'));
   }
 
   // ---------- Unité ----------
   function renderUnit() {
     const sel = $('unit');
     sel.innerHTML = Object.entries(UNITS).map(([k, u]) =>
-      `<option value="${k}" ${unitAvailable(k) ? '' : 'disabled'}>${u.label}${unitAvailable(k) ? '' : ' (info site manquante)'}</option>`).join('');
+      `<option value="${k}" ${unitAvailable(k) ? '' : 'disabled'}>${u.label}${unitAvailable(k) ? '' : ' ' + t('(info site manquante)')}</option>`).join('');
     sel.value = curUnit();
   }
 
@@ -346,7 +372,7 @@
     const sel = $('site-country');
     if (!sel.options.length) {
       let list = [['FR', 'France']];
-      if (typeof Holidays !== 'undefined') list = Object.entries(new Holidays().getCountries('fr')).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
+      if (typeof Holidays !== 'undefined') list = Object.entries(new Holidays().getCountries(I18n.lang)).sort((a, b) => a[1].localeCompare(b[1], I18n.lang));
       sel.innerHTML = list.map(([c, n]) => `<option value="${c}">${esc(n)} (${c})</option>`).join('');
     }
     sel.value = s.country || 'FR';
@@ -357,9 +383,10 @@
     $('site-co2').value = last(s.co2);
     const multi = ['cost', 'co2'].filter(k => (s[k] || []).length > 1);
     $('site-kpi-note').textContent = multi.length
-      ? `Valeurs datées issues du dashboard : ${multi.map(k => (k === 'cost' ? 'coût' : 'CO₂') + ' ' + s[k].map(e => `${fmt(e.number, 3)} dès ${e.startDate}`).join(', ')).join(' ; ')}. Chaque période utilise la valeur en vigueur. Modifier le champ remplace l'historique par une valeur unique.`
+      ? t("Valeurs datées issues du dashboard : {list}. Chaque période utilise la valeur en vigueur. Modifier le champ remplace l'historique par une valeur unique.",
+        { list: multi.map(k => (k === 'cost' ? t('coût') : 'CO₂') + ' ' + s[k].map(e => t('{v} dès {date}', { v: fmt(e.number, 3), date: e.startDate })).join(', ')).join(' ; ') })
       : '';
-    $('site-schedule').innerHTML = '<tr><th>Jour</th><th>Ouvert</th><th>De</th><th>À</th><th>Heures</th></tr>' + DAY_ORDER.map(d => {
+    $('site-schedule').innerHTML = `<tr><th>${t('Jour')}</th><th>${t('Ouvert')}</th><th>${t('De')}</th><th>${t('À')}</th><th>${t('Heures')}</th></tr>` + DAY_ORDER.map(d => {
       const x = s.schedule[d];
       return `<tr><td>${DAY_NAMES[d]}</td><td><input type="checkbox" data-d="${d}" data-f="open" ${x.open ? 'checked' : ''}></td>
         <td><input type="time" data-d="${d}" data-f="from" value="${x.from || ''}" ${x.open ? '' : 'disabled'}></td>
@@ -377,19 +404,19 @@
 
   function renderDataTab() {
     const ds = state.ds;
-    $('dataset-label').textContent = ds ? `${ds.name} · ${ds.rows.length} ${ds.granularity === 'mois' ? 'mois' : ds.granularity === 'semaine' ? 'semaines' : 'jours'}` : 'Aucune donnée chargée';
+    $('dataset-label').textContent = ds ? `${ds.name} · ${t(ds.granularity === 'mois' ? '{n} mois' : ds.granularity === 'semaine' ? '{n} semaines' : '{n} jours', { n: ds.rows.length })}` : t('Aucune donnée chargée');
     if (!ds) return;
     renderUnit();
     renderSite();
     $('ds-name').value = ds.name;
     $('ds-gran').value = ds.granularity;
 
-    $('col-table').innerHTML = '<tr><th>Colonne</th><th>Rôle</th></tr>' + ds.columns.map((c, i) => `
-      <tr><td>${esc(c.key)}${c.derived ? ' <span class="muted">(calculé)</span>' : c.combo ? ' <span class="muted">(combinée)</span>' : c.transform ? ` <span class="muted">(${esc(termLabel(c.key))})</span>` : ''}</td><td>
+    $('col-table').innerHTML = `<tr><th>${t('Colonne')}</th><th>${t('Rôle')}</th></tr>` + ds.columns.map((c, i) => `
+      <tr><td>${esc(colName(c.key))}${c.derived ? ` <span class="muted">${t('(calculé)')}</span>` : c.combo ? ` <span class="muted">${t('(combinée)')}</span>` : c.transform ? ` <span class="muted">(${esc(termLabel(c.key))})</span>` : ''}</td><td>
         <select data-col="${i}">
-          <option value="conso" ${c.type === 'conso' ? 'selected' : ''}>Consommation</option>
-          <option value="facteur" ${c.type === 'facteur' ? 'selected' : ''}>Facteur d'influence</option>
-          <option value="ignore" ${c.type === 'ignore' ? 'selected' : ''}>Ignorer</option>
+          <option value="conso" ${c.type === 'conso' ? 'selected' : ''}>${t('Consommation')}</option>
+          <option value="facteur" ${c.type === 'facteur' ? 'selected' : ''}>${t("Facteur d'influence")}</option>
+          <option value="ignore" ${c.type === 'ignore' ? 'selected' : ''}>${t('Ignorer')}</option>
         </select></td></tr>`).join('');
     $('col-table').querySelectorAll('select').forEach(s => s.addEventListener('change', async () => {
       const c = ds.columns[+s.dataset.col]; c.type = s.value;
@@ -406,7 +433,7 @@
     sel.size = Math.min(6, keys.length);
     renderOverview();
 
-    $('data-table').innerHTML = `<tr><th>Période</th><th title="Décocher pour exclure la période de tous les calculs (période incomplète, travaux, fermeture…)">Inclure</th>${keys.map(k => `<th>${esc(label(k))}</th>`).join('')}</tr>` +
+    $('data-table').innerHTML = `<tr><th>${t('Période')}</th><th title="${esc(t('Décocher pour exclure la période de tous les calculs (période incomplète, travaux, fermeture…)'))}">${t('Inclure')}</th>${keys.map(k => `<th>${esc(label(k))}</th>`).join('')}</tr>` +
       ds.rows.map((r, i) => `<tr class="${r.excluded ? 'excluded' : ''}"><td>${periodLabel(r.date)}</td><td><input type="checkbox" data-row="${i}" ${r.excluded ? '' : 'checked'}></td>${keys.map(k => `<td>${autoFmt(val(r, k))}</td>`).join('')}</tr>`).join('');
     $('data-table').querySelectorAll('input[data-row]').forEach(cb => cb.addEventListener('change', async () => {
       ds.rows[+cb.dataset.row].excluded = !cb.checked;
@@ -420,15 +447,15 @@
     const ds = state.ds;
     const base = ds.columns.filter(c => c.type === 'conso' && !c.combo && !c.derived);
     const checked = new Set([...$('combo-parts').querySelectorAll('input:checked')].map(i => i.value));
-    $('combo-parts').innerHTML = base.map(c => `<label class="check"><input type="checkbox" value="${esc(c.key)}" ${checked.has(c.key) ? 'checked' : ''}> ${esc(c.key)}</label>`).join('')
-      || '<span class="muted">Aucune consommation disponible.</span>';
+    $('combo-parts').innerHTML = base.map(c => `<label class="check"><input type="checkbox" value="${esc(c.key)}" ${checked.has(c.key) ? 'checked' : ''}> ${esc(colName(c.key))}</label>`).join('')
+      || `<span class="muted">${t('Aucune consommation disponible.')}</span>`;
     $('combo-list').innerHTML = (ds.combos || []).length
-      ? '<tr><th>Consommation combinée</th><th>Composée de</th><th></th></tr>' + ds.combos.map((cb, i) =>
-        `<tr><td><span class="swatch" style="background:${esc(cb.color || '#00b4b7')}"></span>${esc(cb.key)}</td><td>${esc(cb.parts.join(' + '))}</td><td><button class="link" data-del="${i}" title="Supprimer">✕</button></td></tr>`).join('')
+      ? `<tr><th>${t('Consommation combinée')}</th><th>${t('Composée de')}</th><th></th></tr>` + ds.combos.map((cb, i) =>
+        `<tr><td><span class="swatch" style="background:${esc(cb.color || '#00b4b7')}"></span>${esc(colName(cb.key))}</td><td>${esc(cb.parts.map(k => colName(k)).join(' + '))}</td><td><button class="link" data-del="${i}" title="${esc(t('Supprimer'))}">✕</button></td></tr>`).join('')
       : '';
     $('combo-list').querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', async () => {
       const cb = ds.combos[+b.dataset.del];
-      if (!confirm(`Supprimer « ${cb.key} » ?`)) return;
+      if (!confirm(t('Supprimer « {name} » ?', { name: colName(cb.key) }))) return;
       ds.combos.splice(+b.dataset.del, 1);
       if (ds.excl) delete ds.excl[cb.key];
       enrich(); await saveDs(); renderAll(false);
@@ -438,17 +465,17 @@
     const ds = state.ds; if (!ds) return;
     const parts = [...$('combo-parts').querySelectorAll('input:checked')].map(i => i.value);
     let name = $('combo-name').value.trim();
-    if (parts.length < 2) { msg('combo-msg', 'Coche au moins deux consommations.', 'err'); return; }
-    if (!name) { msg('combo-msg', 'Donne un nom à la nouvelle consommation.', 'err'); return; }
+    if (parts.length < 2) { msg('combo-msg', t('Coche au moins deux consommations.'), 'err'); return; }
+    if (!name) { msg('combo-msg', t('Donne un nom à la nouvelle consommation.'), 'err'); return; }
     if (!/\(kWh\)\s*$/.test(name)) name += ' (kWh)';
-    if (ds.columns.some(c => c.key === name)) { msg('combo-msg', 'Ce nom existe déjà.', 'err'); return; }
+    if (ds.columns.some(c => c.key === name)) { msg('combo-msg', t('Ce nom existe déjà.'), 'err'); return; }
     ds.combos = ds.combos || [];
     ds.combos.push({ key: name, parts, color: $('combo-color').value, type: 'conso' });
     enrich(); await saveDs();
     $('combo-name').value = '';
     $('combo-parts').querySelectorAll('input').forEach(i => { i.checked = false; });
     renderAll(false);
-    msg('combo-msg', `« ${name} » créée (${parts.join(' + ')}).`, 'ok');
+    msg('combo-msg', t('« {name} » créée ({parts}).', { name, parts: parts.map(k => colName(k)).join(' + ') }), 'ok');
   }
 
   function renderOverview() {
@@ -471,7 +498,7 @@
   function baseOptions({ y2 = false, yTitle = '' } = {}) {
     const o = {
       responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label} : ${autoFmt(c.parsed.y)}` } } },
+      plugins: { tooltip: { callbacks: { label: c => kv(c.dataset.label, autoFmt(c.parsed.y)) } } },
       scales: { y: { title: { display: !!yTitle, text: yTitle }, ticks: { callback: v => autoFmt(v) } } },
     };
     if (y2) o.scales.y2 = { position: 'right', grid: { drawOnChartArea: false }, ticks: { callback: v => autoFmt(v) } };
@@ -537,24 +564,24 @@
     });
     let last = n - 1; while (last > 0 && rows[last].excluded) last--;
     const N = DEFAULT_LEN[state.ds.granularity] || 12;
-    out.push({ label: state.ds.granularity === 'semaine' ? '52 dernières semaines' : state.ds.granularity === 'jour' ? '365 derniers jours' : '12 derniers mois', a: Math.max(0, last - N + 1), b: last });
+    out.push({ label: state.ds.granularity === 'semaine' ? t('52 dernières semaines') : state.ds.granularity === 'jour' ? t('365 derniers jours') : t('12 derniers mois'), a: Math.max(0, last - N + 1), b: last });
     if (kind === 'suivi') {
       const m = activeModel();
       if (m) {
         const ra = firstAtOrAfter(m.refFrom), rb = lastAtOrBefore(m.refTo), len = rb - ra + 1;
         if (rb >= 0 && rb + 1 < n) {
-          out.push({ label: 'Juste après la référence (même durée)', a: rb + 1, b: Math.min(n - 1, rb + len) });
-          out.push({ label: 'Depuis la fin de la référence', a: rb + 1, b: n - 1 });
+          out.push({ label: t('Juste après la référence (même durée)'), a: rb + 1, b: Math.min(n - 1, rb + len) });
+          out.push({ label: t('Depuis la fin de la référence'), a: rb + 1, b: n - 1 });
         }
-        if (ra > 0) out.push({ label: 'Juste avant la référence (même durée)', a: Math.max(0, ra - len), b: ra - 1 });
+        if (ra > 0) out.push({ label: t('Juste avant la référence (même durée)'), a: Math.max(0, ra - len), b: ra - 1 });
         const pa = nearestIdx(shiftYear(m.refFrom, -1)), pb = nearestIdx(shiftYear(m.refTo, -1));
-        if (pb >= 0 && (pa >= 0 || pb > 0)) out.push({ label: 'Même période, année précédente', a: pa >= 0 ? pa : 0, b: pb });
+        if (pb >= 0 && (pa >= 0 || pb > 0)) out.push({ label: t('Même période, année précédente'), a: pa >= 0 ? pa : 0, b: pb });
         const sa = nearestIdx(shiftYear(m.refFrom, 1));
         let sb = nearestIdx(shiftYear(m.refTo, 1));
         if (sa >= 0 && sb < 0) sb = n - 1; // année suivante pas encore complète : jusqu'à la dernière période
-        if (sa >= 0 && sb >= sa) out.push({ label: 'Même période, année suivante', a: sa, b: sb });
+        if (sa >= 0 && sb >= sa) out.push({ label: t('Même période, année suivante'), a: sa, b: sb });
       }
-    } else out.push({ label: "Tout l'historique", a: 0, b: n - 1 });
+    } else out.push({ label: t("Tout l'historique"), a: 0, b: n - 1 });
     return out.filter(o => o.a >= 0 && o.b >= o.a);
   }
   function renderPicks(kind) {
@@ -574,7 +601,7 @@
   // ---------- Frise temporelle avec fenêtre glissable ----------
   const timelines = {
     bars: {
-      canvas: 'chart-bars', kind: 'corr', label: 'Période étudiée', clickable: true,
+      canvas: 'chart-bars', kind: 'corr', label: t('Période étudiée'), clickable: true,
       y: () => $('scatter-y').value,
       y2: () => ($('scatter-x').value !== $('scatter-y').value ? $('scatter-x').value : null),
       ignored: r => $('corr-nonzero').checked && val(r, $('scatter-x').value) === 0,
@@ -585,7 +612,7 @@
       },
     },
     ref: {
-      canvas: 'chart-ref-bars', kind: 'ref', label: 'Référence', clickable: true,
+      canvas: 'chart-ref-bars', kind: 'ref', label: t('Référence'), clickable: true,
       y: () => $('model-y').value,
       y2: () => $('fit-y2').value || null,
       ignored: r => !!$('model-nonzero').value && val(r, $('model-nonzero').value) === 0,
@@ -593,13 +620,13 @@
       hover: () => {},
     },
     suivi: {
-      canvas: 'chart-suivi', kind: 'suivi', label: 'Suivi', clickable: false, fill: 'rgba(123,198,34,0.14)', edge: '#6aae1c',
+      canvas: 'chart-suivi', kind: 'suivi', label: t('Suivi'), clickable: false, fill: 'rgba(123,198,34,0.14)', edge: '#6aae1c',
       changed: () => renderSuivi(false),
       hover: () => {},
       zoom: { zoomed: () => !!state.suiviZoom, at: zoomSuiviAt, pan: panSuivi, view: suiviView, set: setSuiviZoom },
     },
     action: {
-      canvas: 'chart-action', kind: 'act', label: 'Suivi', clickable: false, fill: 'rgba(123,198,34,0.14)', edge: '#6aae1c',
+      canvas: 'chart-action', kind: 'act', label: t('Suivi'), clickable: false, fill: 'rgba(123,198,34,0.14)', edge: '#6aae1c',
       changed: () => actionFormChanged(false),
       hover: () => {},
     },
@@ -623,7 +650,7 @@
         if (c.measureText(text).width + 10 <= r - l) c.fillText(text, l + 6, area.top + 4); // libellé seulement s'il tient dans la zone
       };
       c.save();
-      if (chart.$fixed && chart.$fixed[0] >= 0 && chart.$fixed[1] >= chart.$fixed[0]) band(chart.$fixed, 'rgba(0,180,183,0.10)', '#00B4B7', 'Référence', false);
+      if (chart.$fixed && chart.$fixed[0] >= 0 && chart.$fixed[1] >= chart.$fixed[0]) band(chart.$fixed, 'rgba(0,180,183,0.10)', '#00B4B7', t('Référence'), false);
       // Zones fixes supplémentaires (ex. période de travaux d'une action, hachurée)
       (chart.$extra || []).forEach(e => {
         if (!(e.range[0] >= 0 && e.range[1] >= e.range[0])) return;
@@ -675,9 +702,9 @@
       plugins: {
         legend: { display: !!f2, labels: { boxWidth: 12 } },
         tooltip: { callbacks: { label: c => {
-          if (c.datasetIndex > 0) return `${c.dataset.label} : ${autoFmt(c.parsed.y)}`;
+          if (c.datasetIndex > 0) return kv(c.dataset.label, autoFmt(c.parsed.y));
           const r = rows[c.dataIndex];
-          return `${c.dataset.label} : ${autoFmt(c.parsed.y)}${r.excluded ? ' (période incomplète)' : exclFor(tl.y()).has(r.date) ? ' (exclue)' : tl.ignored(r) ? ' (facteur nul, ignorée)' : ''}`;
+          return kv(c.dataset.label, autoFmt(c.parsed.y)) + (r.excluded ? ' ' + t('(période incomplète)') : exclFor(tl.y()).has(r.date) ? ' ' + t('(exclue)') : tl.ignored(r) ? ' ' + t('(facteur nul, ignorée)') : '');
         } } },
       },
       scales: { y: { title: { display: true, text: label(y) }, ticks: { callback: v => autoFmt(v) } }, x: { ticks: { autoSkip: true, maxRotation: 60 } } },
@@ -865,7 +892,7 @@
     const nOut = pts.filter(p => p.out).length, cy = colorOf(y);
 
     const sc = [{
-      label: 'Périodes', type: 'scatter', data: pts.map(p => ({ x: p.x, y: p.y, date: p.date, out: p.out })),
+      label: t('Périodes'), type: 'scatter', data: pts.map(p => ({ x: p.x, y: p.y, date: p.date, out: p.out })),
       pointRadius: 5, pointHoverRadius: 8,
       backgroundColor: pts.map(p => (p.out ? '#fff' : rgba(cy, 0.8))),
       borderColor: pts.map(p => (p.out ? '#9aa7b1' : cy)), borderWidth: 1.5,
@@ -879,13 +906,13 @@
       if (m.s != null && m.s > lo && m.s < hi) xsC.push(m.s);
       xsC.sort((p1, p2) => p1 - p2);
       const line = off => xsC.map(v => ({ x: v, y: m.predict(v) + off }));
-      sc.push({ label: m.form === 'seuil' ? 'Régression à seuil' : m.form === 'carre' ? 'Régression quadratique' : 'Régression', type: 'line', data: line(0), borderColor: '#212b36', pointRadius: 0, borderWidth: 2 });
-      sc.push({ label: `± ${fmt(k * 100)} % RMSE`, type: 'line', data: line(k * m.rmse), borderColor: '#9aa7b1', borderDash: [5, 5], pointRadius: 0, borderWidth: 1 });
+      sc.push({ label: m.form === 'seuil' ? t('Régression à seuil') : m.form === 'carre' ? t('Régression quadratique') : t('Régression'), type: 'line', data: line(0), borderColor: '#212b36', pointRadius: 0, borderWidth: 2 });
+      sc.push({ label: `± ${fmt(k * 100)}${PCT} RMSE`, type: 'line', data: line(k * m.rmse), borderColor: '#9aa7b1', borderDash: [5, 5], pointRadius: 0, borderWidth: 1 });
       sc.push({ label: '', type: 'line', data: line(-k * m.rmse), borderColor: '#9aa7b1', borderDash: [5, 5], pointRadius: 0, borderWidth: 1 });
-      info = `${m.eq} &nbsp;·&nbsp; R² = <b class="${m.r2 >= 0.75 ? 'good' : 'warn'}">${fmt(m.r2, 3)}</b> &nbsp;·&nbsp; RMSE = ${autoFmt(m.rmse)} &nbsp;·&nbsp; CV(RMSE) = <span class="${m.cvrmse < 0.2 ? 'good' : 'warn'}">${pct(m.cvrmse)}</span> &nbsp;·&nbsp; n = ${m.n}${m.form === 'seuil' ? ` &nbsp;·&nbsp; seuil = <b>${fmt(m.s, 1)}</b> (1 ddl en moins)` : ''}`;
+      info = `${m.eq} &nbsp;·&nbsp; R² = <b class="${m.r2 >= 0.75 ? 'good' : 'warn'}">${fmt(m.r2, 3)}</b> &nbsp;·&nbsp; RMSE = ${autoFmt(m.rmse)} &nbsp;·&nbsp; CV(RMSE) = <span class="${m.cvrmse < 0.2 ? 'good' : 'warn'}">${pct(m.cvrmse)}</span> &nbsp;·&nbsp; n = ${m.n}${m.form === 'seuil' ? ' &nbsp;·&nbsp; ' + t('seuil = <b>{s}</b> (1 ddl en moins)', { s: fmt(m.s, 1) }) : ''}`;
       state.corrFit = m;
     }
-    if (nOut) info += ` &nbsp;·&nbsp; <span class="warn">${nOut} période(s) exclue(s) pour cette consommation</span>`;
+    if (nOut) info += ` &nbsp;·&nbsp; <span class="warn">${t('{n} période(s) exclue(s) pour cette consommation', { n: nOut })}</span>`;
     $('scatter-info').innerHTML = info;
 
     makeChart('scatter', $('chart-scatter'), {
@@ -900,7 +927,7 @@
         onClick: (evt, els) => { const el = els.find(e => e.datasetIndex === 0); if (el) toggleExclusion(y, pts[el.index].date); },
         plugins: {
           legend: { labels: { filter: l => l.text !== '' } },
-          tooltip: { filter: i => i.datasetIndex === 0, callbacks: { label: c => `${periodLabel(c.raw.date)} : x = ${autoFmt(c.raw.x)}, y = ${autoFmt(c.raw.y)}${c.raw.out ? ' (exclue)' : ''}` } },
+          tooltip: { filter: i => i.datasetIndex === 0, callbacks: { label: c => kv(periodLabel(c.raw.date), `x = ${autoFmt(c.raw.x)}, y = ${autoFmt(c.raw.y)}`) + (c.raw.out ? ' ' + t('(exclue)') : '') } },
         },
         scales: { x: { type: 'linear', beginAtZero: true, title: { display: true, text: label(x) } }, y: { beginAtZero: true, title: { display: true, text: label(y) }, ticks: { callback: v => autoFmt(v) } } },
       },
@@ -929,7 +956,7 @@
     state.ds.excl[y] = [...set].sort();
     await saveDs();
     renderMatrix(); renderScatter();
-    if (!n) $('scatter-info').innerHTML += ' &nbsp;·&nbsp; aucun point au-delà du seuil';
+    if (!n) $('scatter-info').innerHTML += ' &nbsp;·&nbsp; ' + t('aucun point au-delà du seuil');
   }
 
   async function resetExclusions() {
@@ -948,11 +975,11 @@
     $('model-y').innerHTML = ys.map(k => `<option value="${esc(k)}">${esc(label(k))}</option>`).join('');
     if (ys.includes(cur)) $('model-y').value = cur;
     const checked = new Set([...$('model-factors').querySelectorAll('input:checked')].map(i => i.value));
-    $('model-factors').innerHTML = fs.map(f => `<label class="check" title="${esc(termLabel(f))}"><input type="checkbox" value="${esc(f)}" ${checked.has(f) ? 'checked' : ''}> ${esc(transformOf(f) ? termLabel(f) : f)}</label>`).join('')
-      || "<span class=\"muted\">Aucune colonne définie comme facteur d'influence (onglet Données).</span>";
+    $('model-factors').innerHTML = fs.map(f => `<label class="check" title="${esc(termLabel(f))}"><input type="checkbox" value="${esc(f)}" ${checked.has(f) ? 'checked' : ''}> ${esc(termLabel(f))}</label>`).join('')
+      || `<span class="muted">${t("Aucune colonne définie comme facteur d'influence (onglet Données).")}</span>`;
     ['model-nonzero', 'fit-y2'].forEach(id => {
       const v = $(id).value;
-      $(id).innerHTML = `<option value="">${id === 'fit-y2' ? '(aucun)' : '(aucun facteur)'}</option>` + fs.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+      $(id).innerHTML = `<option value="">${id === 'fit-y2' ? t('(aucun)') : t('(aucun facteur)')}</option>` + fs.map(f => `<option value="${esc(f)}">${esc(colName(f))}</option>`).join('');
       if (fs.includes(v)) $(id).value = v;
     });
     renderNonLinear();
@@ -995,24 +1022,24 @@
     const ds = state.ds;
     const bases = ds.columns.filter(c => c.type === 'facteur' && !c.transform).map(c => c.key);
     const cur = $('nl-base').value;
-    $('nl-base').innerHTML = bases.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
+    $('nl-base').innerHTML = bases.map(k => `<option value="${esc(k)}">${esc(colName(k))}</option>`).join('');
     if (bases.includes(cur)) $('nl-base').value = cur;
     const list = ds.transforms || [];
-    $('nl-list').innerHTML = list.length ? '<tr><th>Facteur</th><th>Forme</th><th>Seuil s</th><th></th></tr>' + list.map((t, i) => `
-      <tr><td>${esc(t.base)}</td><td>${DAY_TYPES[t.kind] ? `X × [${DAY_TYPES[t.kind].label}]` : t.kind === 'seuil' ? 'max(0, X − s)' : 'X²'}</td>
-      <td>${t.kind === 'seuil' ? `<input type="number" step="0.1" class="num" data-s="${i}" value="${t.s}"> <button class="secondary" data-opt="${i}" title="Rechercher le seuil qui minimise l'erreur du modèle">Optimiser</button>` : '–'}</td>
-      <td><button class="link" data-del="${i}" title="Supprimer">✕</button></td></tr>`).join('') : '';
+    $('nl-list').innerHTML = list.length ? `<tr><th>${t('Facteur')}</th><th>${t('Forme')}</th><th>${t('Seuil s')}</th><th></th></tr>` + list.map((tf, i) => `
+      <tr><td>${esc(colName(tf.base))}</td><td>${DAY_TYPES[tf.kind] ? `X × [${t(DAY_TYPES[tf.kind].label)}]` : tf.kind === 'seuil' ? 'max(0, X − s)' : 'X²'}</td>
+      <td>${tf.kind === 'seuil' ? `<input type="number" step="0.1" class="num" data-s="${i}" value="${tf.s}"> <button class="secondary" data-opt="${i}" title="${esc(t("Rechercher le seuil qui minimise l'erreur du modèle"))}">${t('Optimiser')}</button>` : '–'}</td>
+      <td><button class="link" data-del="${i}" title="${esc(t('Supprimer'))}">✕</button></td></tr>`).join('') : '';
     $('nl-list').querySelectorAll('input[data-s]').forEach(inp => inp.addEventListener('change', async () => {
       const v = parseFloat(inp.value); if (!isFinite(v)) return;
       list[+inp.dataset.s].s = v; await transformsChanged();
     }));
     $('nl-list').querySelectorAll('button[data-opt]').forEach(btn => btn.addEventListener('click', async () => {
-      const t = list[+btn.dataset.opt];
-      const others = checkedFactors().filter(f => f !== t.key && f !== t.base && transformOf(f)?.base !== t.base);
-      const sv = optimizeThreshold(t.key, others);
-      if (sv == null) { msg('model-msg', 'Seuil introuvable : pas assez de points sur la période de référence.', 'err'); return; }
-      t.s = sv; await transformsChanged();
-      msg('model-msg', `Seuil optimal pour ${t.base} : ${fmt(sv, 1)}.`, 'ok');
+      const tf = list[+btn.dataset.opt];
+      const others = checkedFactors().filter(f => f !== tf.key && f !== tf.base && transformOf(f)?.base !== tf.base);
+      const sv = optimizeThreshold(tf.key, others);
+      if (sv == null) { msg('model-msg', t('Seuil introuvable : pas assez de points sur la période de référence.'), 'err'); return; }
+      tf.s = sv; await transformsChanged();
+      msg('model-msg', t('Seuil optimal pour {base} : {s}.', { base: colName(tf.base), s: fmt(sv, 1) }), 'ok');
     }));
     $('nl-list').querySelectorAll('button[data-del]').forEach(btn => btn.addEventListener('click', async () => {
       list.splice(+btn.dataset.del, 1); await transformsChanged();
@@ -1031,22 +1058,22 @@
     if (!base) return;
     if (kind === 'jour') return addDayTypeSplit(base);
     const key = tfKey(base, kind);
-    if ((ds.transforms || []).some(t => t.key === key)) { msg('model-msg', 'Ce facteur existe déjà (voir la liste).', 'err'); return; }
+    if ((ds.transforms || []).some(x => x.key === key)) { msg('model-msg', t('Ce facteur existe déjà (voir la liste).'), 'err'); return; }
     ds.transforms = ds.transforms || [];
-    const t = { key, base, kind, s: 0 };
-    ds.transforms.push(t);
+    const tf = { key, base, kind, s: 0 };
+    ds.transforms.push(tf);
     enrich();
     if (kind === 'seuil') {
       // Modèle à point de changement : remplace le facteur linéaire, seuil optimisé avec les autres facteurs cochés
       const others = checkedFactors().filter(f => f !== base && transformOf(f)?.base !== base);
       const sv = optimizeThreshold(key, others);
-      if (sv == null) { ds.transforms.pop(); enrich(); msg('model-msg', 'Seuil introuvable : pas assez de points sur la période de référence.', 'err'); return; }
-      t.s = sv;
+      if (sv == null) { ds.transforms.pop(); enrich(); msg('model-msg', t('Seuil introuvable : pas assez de points sur la période de référence.'), 'err'); return; }
+      tf.s = sv;
       await transformsChanged([key], [base]);
-      msg('model-msg', `Facteur « max(0, ${base} − ${fmt(sv, 1)}) » ajouté (seuil optimisé) à la place de « ${base} ». Le seuil compte comme un paramètre estimé : un degré de liberté en moins.`, 'ok');
+      msg('model-msg', t('Facteur « max(0, {base} − {s}) » ajouté (seuil optimisé) à la place de « {base} ». Le seuil compte comme un paramètre estimé : un degré de liberté en moins.', { base: colName(base), s: fmt(sv, 1) }), 'ok');
     } else {
       await transformsChanged([key, base], []);
-      msg('model-msg', `Facteur « ${base}² » ajouté avec « ${base} » (modèle quadratique). Attention à l'extrapolation hors de la plage de référence.`, 'ok');
+      msg('model-msg', t("Facteur « {base}² » ajouté avec « {base} » (modèle quadratique). Attention à l'extrapolation hors de la plage de référence.", { base: colName(base) }), 'ok');
     }
   }
 
@@ -1056,11 +1083,11 @@
   async function addDayTypeSplit(base) {
     const ds = state.ds;
     if (ds.granularity !== 'jour') {
-      msg('model-msg', `La répartition par type de jour demande des données journalières (données actuelles au pas « ${ds.granularity} ») : sur une semaine ou un mois, on ne sait pas quels jours portent le facteur.`, 'err');
+      msg('model-msg', t('La répartition par type de jour demande des données journalières (données actuelles au pas « {gran} ») : sur une semaine ou un mois, on ne sait pas quels jours portent le facteur.', { gran: granName(ds.granularity) }), 'err');
       return;
     }
     if (DAY_TYPES[transformOf(base)?.kind] || Object.values(DAY_TYPES).some(d => d.col === base)) {
-      msg('model-msg', 'Ce facteur ne peut pas être réparti par type de jour.', 'err'); return;
+      msg('model-msg', t('Ce facteur ne peut pas être réparti par type de jour.'), 'err'); return;
     }
     ds.transforms = ds.transforms || [];
     const keys = Object.keys(DAY_TYPES).map(kind => {
@@ -1069,19 +1096,20 @@
       return key;
     });
     await transformsChanged([...keys, 'Jours ouvrés'].filter(k => cols('facteur').includes(k) || keys.includes(k)), [base]);
-    msg('model-msg', `« ${base} » réparti par type de jour : ${keys.map(k => `« ${k} »`).join(', ')}, cochés avec « Jours ouvrés » à la place de « ${base} ». Le terme de relance s'ajoute au terme des jours ouvrés les jours de relance (lundi, lendemain de férié) ; le décocher s'il n'est pas significatif.`, 'ok');
+    msg('model-msg', t("« {base} » réparti par type de jour : {keys}, cochés avec « {jo} » à la place de « {base} ». Le terme de relance s'ajoute au terme des jours ouvrés les jours de relance (lundi, lendemain de férié) ; le décocher s'il n'est pas significatif.",
+      { base: colName(base), keys: keys.map(k => quote(colName(k))).join(', '), jo: colName('Jours ouvrés') }), 'ok');
   }
 
   function fitModel() {
     const factors = [...$('model-factors').querySelectorAll('input:checked')].map(i => i.value);
-    if (!factors.length) { msg('model-msg', "Coche au moins un facteur d'influence.", 'err'); return; }
+    if (!factors.length) { msg('model-msg', t("Coche au moins un facteur d'influence."), 'err'); return; }
     const fit = currentFit(factors);
     const { res } = fit;
     if (res.error) { msg('model-msg', res.error, 'err'); state.fit = null; return; }
     const notes = [];
-    if (fit.nExcl) notes.push(`${fit.nExcl} période(s) exclue(s) manuellement pour cette consommation`);
-    if (fit.nz) notes.push(`périodes où « ${fit.nz} » = 0 ignorées : modèle valable seulement quand ce facteur est non nul`);
-    if (res.extra) notes.push(`${res.extra} seuil(s) estimé(s) compté(s) comme paramètre(s) : ${res.extra} degré(s) de liberté en moins`);
+    if (fit.nExcl) notes.push(t('{n} période(s) exclue(s) manuellement pour cette consommation', { n: fit.nExcl }));
+    if (fit.nz) notes.push(t('périodes où « {f} » = 0 ignorées : modèle valable seulement quand ce facteur est non nul', { f: colName(fit.nz) }));
+    if (res.extra) notes.push(t('{n} seuil(s) estimé(s) compté(s) comme paramètre(s) : {n} degré(s) de liberté en moins', { n: res.extra }));
     msg('model-msg', notes.length ? notes.join(' · ') + '.' : '');
     state.fit = fit;
     const u = UNITS[fit.unit].label;
@@ -1095,24 +1123,24 @@
 
     const kpi = (lab, v, tip = '', ok) => `<div class="kpi ${ok === undefined ? '' : ok ? 'ok' : 'bad'}" title="${tip}"><div class="v">${v}</div><div class="l">${lab}</div></div>`;
     $('model-kpis').innerHTML =
-      kpi('R² (après filtres)', fmt(res.r2, 3), 'Calculé sur les périodes retenues, après exclusions et filtres. Vert si ≥ 0,75', res.r2 >= 0.75) +
-      kpi(`RMSE (${u})`, autoFmt(res.rmse), 'Erreur type de la régression : racine(somme des résidus² / degrés de liberté)') +
-      kpi('CV(RMSE)', pct(res.cvrmse), 'RMSE / consommation moyenne de la période. Vert si < 20 %', res.cvrmse < 0.2) +
-      kpi('Degrés de liberté', res.df, 'n − nombre de paramètres estimés (constante et seuils compris)') +
-      kpi('Points (n)', res.n);
+      kpi(t('R² (après filtres)'), fmt(res.r2, 3), t('Calculé sur les périodes retenues, après exclusions et filtres. Vert si ≥ 0,75'), res.r2 >= 0.75) +
+      kpi(`RMSE (${u})`, autoFmt(res.rmse), t('Erreur type de la régression : racine(somme des résidus² / degrés de liberté)')) +
+      kpi('CV(RMSE)', pct(res.cvrmse), t('RMSE / consommation moyenne de la période. Vert si < 20 %'), res.cvrmse < 0.2) +
+      kpi(t('Degrés de liberté'), res.df, t('n − nombre de paramètres estimés (constante et seuils compris)')) +
+      kpi(t('Points (n)'), res.n);
 
     const sumY = Stats.sum(fit.rows.map(r => val(r, fit.y)));
     const contrib = res.terms.map((n, i) => (res.intercept && i === 0) ? res.coefs[i] * res.n : res.coefs[i] * Stats.sum(fit.rows.map(r => val(r, n))));
     const sumC = Stats.sum(contrib);
-    $('model-coefs').innerHTML = `<tr><th>Terme</th><th>Coefficient</th><th>Erreur std</th><th title="Coefficient / erreur standard">t de Student</th><th title="Constante × n, ou coefficient × somme du facteur sur la période de référence">Contribution (${u})</th><th title="Contribution / consommation totale de la période de référence">Part de la conso.</th></tr>` +
+    $('model-coefs').innerHTML = `<tr><th>${t('Terme')}</th><th>${t('Coefficient')}</th><th>${t('Erreur std')}</th><th title="${esc(t('Coefficient / erreur standard'))}">${t('t de Student')}</th><th title="${esc(t('Constante × n, ou coefficient × somme du facteur sur la période de référence'))}">${t('Contribution ({u})', { u })}</th><th title="${esc(t('Contribution / consommation totale de la période de référence'))}">${t('Part de la conso.')}</th></tr>` +
       res.terms.map((n, i) => {
         const isConst = res.intercept && i === 0;
-        return `<tr><td>${isConst ? 'Constante (talon)' : esc(termLabel(n))}</td><td>${smartFmt(res.coefs[i])}</td><td>${smartFmt(res.se[i])}</td><td class="${Math.abs(res.tStat[i]) > 2 ? 'tgood' : 'tbad'}" title="Vert si |t| > 2"><b>${fmt(res.tStat[i], 2)}</b></td><td>${autoFmt(contrib[i])}</td><td>${pct(contrib[i] / sumY)}</td></tr>`;
+        return `<tr><td>${isConst ? t('Constante (talon)') : esc(termLabel(n))}</td><td>${smartFmt(res.coefs[i])}</td><td>${smartFmt(res.se[i])}</td><td class="${Math.abs(res.tStat[i]) > 2 ? 'tgood' : 'tbad'}" title="${esc(t('Vert si |t| > 2'))}"><b>${fmt(res.tStat[i], 2)}</b></td><td>${autoFmt(contrib[i])}</td><td>${pct(contrib[i] / sumY)}</td></tr>`;
       }).join('') +
-      `<tr class="total"><td>Total modélisé</td><td colspan="3" class="muted small">consommation réelle de la période : ${autoFmt(sumY)} ${u}</td><td>${autoFmt(sumC)}</td><td>${pct(sumC / sumY)}</td></tr>`;
+      `<tr class="total"><td>${t('Total modélisé')}</td><td colspan="3" class="muted small">${t('consommation réelle de la période : {v} {u}', { v: autoFmt(sumY), u })}</td><td>${autoFmt(sumC)}</td><td>${pct(sumC / sumY)}</td></tr>`;
 
     $('model-save').classList.remove('hidden');
-    if (!$('model-name').value) $('model-name').value = `${fit.y.replace(/\s*\(.*\)/, '')} (${u}) – ${factors.join(' + ')}`;
+    if (!$('model-name').value) $('model-name').value = `${colName(fit.y).replace(/\s*\(.*\)/, '')} (${u}) – ${factors.map(f => colName(f)).join(' + ')}`;
 
     // Toute la période de référence ; périodes exclues en gris
     const ex = exclFor(fit.y), cy = colorOf(fit.y);
@@ -1122,23 +1150,23 @@
     const pred = r => Stats.sum(res.terms.map((_, i) => termVal(r, i)));
     const f2 = $('fit-y2').value;
     const fitDs = [
-      { label: 'Réel', data: all.map(r => val(r, fit.y)), borderColor: cy, backgroundColor: cy,
+      { label: t('Réel'), data: all.map(r => val(r, fit.y)), borderColor: cy, backgroundColor: cy,
         pointRadius: all.map(r => (ex.has(r.date) ? 5 : 3)), pointBackgroundColor: all.map(r => (ex.has(r.date) ? '#fff' : cy)),
         pointBorderColor: all.map(r => (ex.has(r.date) ? '#9aa7b1' : cy)) },
-      { label: 'Modélisé', data: all.map(pred), borderColor: '#212b36', backgroundColor: '#212b36', borderDash: [6, 4], pointRadius: 2 },
+      { label: t('Modélisé'), data: all.map(pred), borderColor: '#212b36', backgroundColor: '#212b36', borderDash: [6, 4], pointRadius: 2 },
     ];
     if (f2) fitDs.push({ ...y2Dataset(f2, all), borderDash: [2, 3] });
     const fitOpt = baseOptions({ yTitle: label(fit.y), y2: !!f2 });
-    if (f2) fitOpt.scales.y2.title = { display: true, text: "Facteur d'influence choisi" };
+    if (f2) fitOpt.scales.y2.title = { display: true, text: t("Facteur d'influence choisi") };
     makeChart('fit', $('chart-fit'), { type: 'line', data: { labels: all.map(r => periodLabel(r.date)), datasets: fitDs }, options: fitOpt });
 
     // Décomposition : talon + part de chaque facteur
     const termColor = i => (res.intercept && i === 0) ? '#b8b6bd' : colorOf(res.terms[i]);
     const dec = res.terms.map((n, i) => ({
-      type: 'bar', label: (res.intercept && i === 0) ? 'Talon (constante)' : `Part ${termLabel(n)}`, data: all.map(r => termVal(r, i)),
+      type: 'bar', label: (res.intercept && i === 0) ? t('Talon (constante)') : t('Part {term}', { term: termLabel(n) }), data: all.map(r => termVal(r, i)),
       backgroundColor: termColor(i), stack: 'modele', order: 2,
     }));
-    dec.push({ type: 'line', label: 'Réel', data: all.map(r => val(r, fit.y)), borderColor: cy, backgroundColor: cy, pointRadius: 2, stack: 'reel', order: 1 });
+    dec.push({ type: 'line', label: t('Réel'), data: all.map(r => val(r, fit.y)), borderColor: cy, backgroundColor: cy, pointRadius: 2, stack: 'reel', order: 1 });
     const decOpt = baseOptions({ yTitle: label(fit.y) });
     decOpt.scales.x = { stacked: true }; decOpt.scales.y.stacked = true;
     makeChart('decomp', $('chart-decomp'), { data: { labels: all.map(r => periodLabel(r.date)), datasets: dec }, options: decOpt });
@@ -1148,8 +1176,8 @@
     try {
       let pool = [...$('model-factors').querySelectorAll('input:checked')].map(i => i.value);
       if (pool.length < 2) pool = cols('facteur');
-      if (!pool.length) { msg('model-msg', "Aucun facteur d'influence disponible.", 'err'); return; }
-      if (pool.length > 10) { msg('model-msg', 'Trop de facteurs (max 10) : coche ceux à tester.', 'err'); return; }
+      if (!pool.length) { msg('model-msg', t("Aucun facteur d'influence disponible."), 'err'); return; }
+      if (pool.length > 10) { msg('model-msg', t('Trop de facteurs (max 10) : coche ceux à tester.'), 'err'); return; }
       const reopt = $('best-reopt').checked;
       const tried = Stats.subsets(pool).map(fs => {
         const ov = {};
@@ -1160,11 +1188,11 @@
       results.sort((a, b) => b.res.adjR2 - a.res.adjR2);
       const card = $('best-card');
       card.classList.remove('hidden');
-      $('best-table').innerHTML = '<tr><th>Facteurs</th><th>R²</th><th>R² ajusté</th><th>RMSE</th><th>CV(RMSE)</th><th>t de Student par facteur</th></tr>' +
+      $('best-table').innerHTML = `<tr><th>${t('Facteurs')}</th><th>R²</th><th>${t('R² ajusté')}</th><th>RMSE</th><th>CV(RMSE)</th><th>${t('t de Student par facteur')}</th></tr>` +
         (results.length ? results.slice(0, 20).map((o, i) => {
-          const ts = factorIdx(o.res).map(j => `${esc(termLabel(o.res.terms[j], o.ov))} : <b class="${Math.abs(o.res.tStat[j]) > 2 ? 'good' : 'warn'}">${fmt(o.res.tStat[j], 2)}</b>`).join(' · ');
+          const ts = factorIdx(o.res).map(j => `${esc(termLabel(o.res.terms[j], o.ov))}${FR ? ' : ' : ': '}<b class="${Math.abs(o.res.tStat[j]) > 2 ? 'good' : 'warn'}">${fmt(o.res.tStat[j], 2)}</b>`).join(' · ');
           return `<tr class="clickable" data-i="${i}"><td>${esc(o.fs.map(f => termLabel(f, o.ov)).join(' + '))}</td><td class="${o.res.r2 >= 0.75 ? 'good' : 'warn'}">${fmt(o.res.r2, 3)}</td><td>${fmt(o.res.adjR2, 3)}</td><td>${autoFmt(o.res.rmse)}</td><td class="${o.res.cvrmse < 0.2 ? 'good' : 'warn'}">${pct(o.res.cvrmse)}</td><td class="tlist">${ts}</td></tr>`;
-        }).join('') : '<tr><td colspan="6" class="muted">Aucune combinaison calculable (pas assez de points, ou facteurs constants / colinéaires sur la période).</td></tr>');
+        }).join('') : `<tr><td colspan="6" class="muted">${t('Aucune combinaison calculable (pas assez de points, ou facteurs constants / colinéaires sur la période).')}</td></tr>`);
       $('best-table').querySelectorAll('tr.clickable').forEach(tr => tr.addEventListener('click', async () => {
         const { fs, ov } = results[+tr.dataset.i];
         // Combinaison avec seuils réoptimisés : on applique ces seuils
@@ -1175,10 +1203,11 @@
         $('model-eq').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }));
       const skipped = tried.length - results.length;
-      msg('model-msg', `${tried.length} combinaison(s) testée(s)${skipped ? `, ${skipped} non calculable(s)` : ''} : résultats ci-dessous.`, 'ok');
+      msg('model-msg', skipped ? t('{n} combinaison(s) testée(s), {k} non calculable(s) : résultats ci-dessous.', { n: tried.length, k: skipped })
+        : t('{n} combinaison(s) testée(s) : résultats ci-dessous.', { n: tried.length }), 'ok');
       card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
-      msg('model-msg', 'Erreur pendant le test des combinaisons : ' + e.message, 'err');
+      msg('model-msg', t('Erreur pendant le test des combinaisons : {e}', { e: e.message }), 'err');
     }
   }
 
@@ -1186,7 +1215,7 @@
     const f = state.fit; if (!f) return;
     const r = f.res;
     const model = {
-      id: Date.now().toString(36), name: $('model-name').value.trim() || 'IPE sans nom',
+      id: Date.now().toString(36), name: $('model-name').value.trim() || t('IPE sans nom'),
       site: state.ds.name, siteUuid: state.ds.siteUuid || null,
       target: f.y, targetSid: colOf(f.y)?.sid || null, color: colorOf(f.y), unit: f.unit,
       factors: r.factors, intercept: r.intercept, coefs: r.coefs, terms: r.terms, inv: r.inv, df: r.df, nonZero: f.nz, extra: r.extra,
@@ -1201,22 +1230,22 @@
     state.models.push(model);
     state.activeModelId = model.id;
     await saveModels();
-    msg('model-msg', `IPE « ${model.name} » enregistré. Va dans l'onglet Suivi pour comparer réel et attendu.`, 'ok');
+    msg('model-msg', t("IPE « {name} » enregistré. Va dans l'onglet Suivi pour comparer réel et attendu.", { name: model.name }), 'ok');
     $('suivi-from').value = '';
   }
 
   // Corrélations -> Modèle & SER : même consommation, même facteur, même période, même filtre
   async function sendToModel() {
     const y = $('scatter-y').value, x = $('scatter-x').value, form = corrForm();
-    if (colType(x) !== 'facteur') { $('scatter-info').innerHTML += ` &nbsp;·&nbsp; <span class="warn">« ${esc(x)} » n'est pas un facteur d'influence (rôle à changer dans l'onglet Données).</span>`; return; }
+    if (colType(x) !== 'facteur') { $('scatter-info').innerHTML += ` &nbsp;·&nbsp; <span class="warn">${t("« {x} » n'est pas un facteur d'influence (rôle à changer dans l'onglet Données).", { x: esc(colName(x)) })}</span>`; return; }
     // Forme non linéaire : création (ou mise à jour) du facteur dérivé correspondant
     let check = [x];
     if (form !== 'lin') {
       const ds = state.ds, key = tfKey(x, form);
       ds.transforms = ds.transforms || [];
-      let t = ds.transforms.find(tt => tt.key === key);
-      if (!t) { t = { key, base: x, kind: form, s: 0 }; ds.transforms.push(t); }
-      if (form === 'seuil' && state.corrFit && state.corrFit.s != null) t.s = state.corrFit.s;
+      let tf = ds.transforms.find(tt => tt.key === key);
+      if (!tf) { tf = { key, base: x, kind: form, s: 0 }; ds.transforms.push(tf); }
+      if (form === 'seuil' && state.corrFit && state.corrFit.s != null) tf.s = state.corrFit.s;
       enrich(); await saveDs(); renderModelTab();
       check = form === 'seuil' ? [key] : [x, key];
     }
@@ -1242,12 +1271,12 @@
   const sameSite = m => state.ds && ((m.siteUuid && m.siteUuid === state.ds.siteUuid) || m.site === state.ds.name);
 
   function renderModelsList() {
-    const t = $('models-list');
-    if (!state.models.length) { t.innerHTML = "<p class=\"muted\">Aucun IPE enregistré. Crée-en un dans l'onglet « Modèle &amp; SER ».</p>"; return; }
+    const box = $('models-list');
+    if (!state.models.length) { box.innerHTML = `<p class="muted">${t("Aucun IPE enregistré. Crée-en un dans l'onglet « Modèle &amp; SER ».")}</p>`; return; }
     const list = [...state.models].sort((a, b) => sameSite(b) - sameSite(a));
     // Liste compacte : nom sur une ligne (retour à la ligne si besoin), site · référence · R² en dessous
-    t.innerHTML = list.map(m => `
-      <div class="model-item ${m.id === state.activeModelId ? 'active-model' : ''} ${sameSite(m) ? '' : 'other-site'}" data-id="${m.id}" title="${esc(m.target)} = f(${esc(m.factors.join(', '))})">
+    box.innerHTML = list.map(m => `
+      <div class="model-item ${m.id === state.activeModelId ? 'active-model' : ''} ${sameSite(m) ? '' : 'other-site'}" data-id="${m.id}" title="${esc(colName(m.target))} = f(${esc(m.factors.map(f => colName(f, m.transforms)).join(', '))})">
         <div class="model-main">
           <div class="model-name">${esc(m.name)}</div>
           <div class="model-meta">
@@ -1256,12 +1285,12 @@
             <span>R² ${fmt(m.stats.r2, 3)}</span>
           </div>
         </div>
-        <button class="link" data-del="${m.id}" title="Supprimer cet IPE">✕</button>
+        <button class="link" data-del="${m.id}" title="${esc(t('Supprimer cet IPE'))}">✕</button>
       </div>`).join('');
-    t.querySelectorAll('.model-item').forEach(tr => tr.addEventListener('click', async e => {
+    box.querySelectorAll('.model-item').forEach(tr => tr.addEventListener('click', async e => {
       const del = e.target.dataset.del;
       if (del) {
-        if (!confirm('Supprimer cet IPE ?')) return;
+        if (!confirm(t('Supprimer cet IPE ?'))) return;
         state.models = state.models.filter(m => m.id !== del);
         if (state.activeModelId === del) state.activeModelId = state.models[0]?.id || null;
       } else { state.activeModelId = tr.dataset.id; $('suivi-from').value = ''; state.suiviZoom = null; }
@@ -1315,15 +1344,15 @@
    * réel et attendu pour chaque période. Renvoie { error } si l'IPE n'est pas applicable.
    */
   function ipeContext(m) {
-    if (!state.ds) return { error: "Charge des données dans l'onglet 1." };
+    if (!state.ds) return { error: t("Charge des données dans l'onglet 1.") };
     const tk = resolveKey(m.target, m.targetSid);
     const tfs = m.transforms || {};
     const baseOf = f => (tfs[f] ? tfs[f].base : f);
     const missing = [tk ? null : m.target, ...m.factors.map(baseOf).filter(f => !resolveKey(f))].filter(Boolean);
-    if (missing.length) return { error: `Colonnes absentes des données chargées : ${missing.join(', ')}${sameSite(m) ? '' : ' (cet IPE appartient à un autre site)'}` };
-    if (m.granularity !== state.ds.granularity) return { error: `Cet IPE est au pas « ${m.granularity} », les données au pas « ${state.ds.granularity} ».` };
+    if (missing.length) return { error: t('Colonnes absentes des données chargées : {cols}', { cols: missing.map(k => colName(k, tfs)).join(', ') }) + (sameSite(m) ? '' : ' ' + t('(cet IPE appartient à un autre site)')) };
+    if (m.granularity !== state.ds.granularity) return { error: t('Cet IPE est au pas « {m} », les données au pas « {d} ».', { m: granName(m.granularity), d: granName(state.ds.granularity) }) };
     const unit = m.unit || 'kWh', u = UNITS[unit].label;
-    if (!unitAvailable(unit)) return { error: `Cet IPE est en ${u} : renseigne les informations du site nécessaires (onglet Données).` };
+    if (!unitAvailable(unit)) return { error: t('Cet IPE est en {u} : renseigne les informations du site nécessaires (onglet Données).', { u }) };
     const rows = state.ds.rows;
     // Valeur d'un facteur selon la forme enregistrée dans l'IPE (seuil figé)
     const fvOf = (r, f) => (tfs[f] ? tfVal(tfs[f], val(r, tfs[f].base, unit), tfs[f].s, r) ?? NaN : val(r, f, unit));
@@ -1333,10 +1362,10 @@
     const att = rows.map((r, i) => { const fv = fvAt(i); return fv ? Stats.predict(m, fv) : NaN; });
     // Périodes à comparer (périodes exclues du tableau de données ignorées)
     const points = idx => idx.filter(i => !rows[i].excluded).map(i => ({ i, date: rows[i].date, reel: reel[i], fv: fvAt(i) }));
-    const formula = `${label(tk, unit)} = f(${m.factors.map(f => (tfs[f] ? tfLabel(tfs[f]) : f)).join(', ')})`;
+    const formula = `${label(tk, unit)} = f(${m.factors.map(f => (tfs[f] ? tfLabel(tfs[f]) : colName(f))).join(', ')})`;
     // Nombre de périodes dont un facteur sort de la plage de la référence (extrapolation)
     const nExtrapolated = lines => (m.factorRange ? lines.filter(l => Object.entries(m.factorRange).some(([bk, [lo, hi]]) => { const v = val(rows[l.i], bk, unit); return v < lo - 1e-9 || v > hi + 1e-9; })).length : 0);
-    const extrapolationNote = k => `${k} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence${Object.values(tfs).some(t => t.kind === 'carre') ? ' (surtout avec un terme au carré)' : ''}`;
+    const extrapolationNote = k => t('{n} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence', { n: k }) + (Object.values(tfs).some(x => x.kind === 'carre') ? ' ' + t('(surtout avec un terme au carré)') : '');
     return {
       m, tk, unit, u, rows, reel, att, fvAt, points, formula, nExtrapolated, extrapolationNote,
       refBand: [firstAtOrAfter(m.refFrom), lastAtOrBefore(m.refTo)],
@@ -1374,13 +1403,13 @@
     const res = Savings.compute(m, ctx.points(range(a, b)), { backcast });
     const lines = res.lines, cumArr = rows.map(() => null);
     lines.forEach(l => { cumArr[l.i] = l.cum; });
-    const info = [`${ctx.formula} · référence ${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)}`];
-    if (backcast) info.push('suivi avant la référence (post → ante) : le modèle décrit l\'état le plus récent, un écart positif est donc une économie');
-    if (overlap) info.push('la période de suivi recoupe la référence : sur ce recouvrement, l\'écart n\'est que le résidu du modèle');
-    if (res.nOutDomain) info.push(`${res.nOutDomain} période(s) hors domaine du modèle (« ${m.nonZero} » = 0) non comptées`);
+    const info = [`${ctx.formula} · ${t('référence {from} → {to}', { from: periodLabel(m.refFrom, m.granularity), to: periodLabel(m.refTo, m.granularity) })}`];
+    if (backcast) info.push(t("suivi avant la référence (post → ante) : le modèle décrit l'état le plus récent, un écart positif est donc une économie"));
+    if (overlap) info.push(t("la période de suivi recoupe la référence : sur ce recouvrement, l'écart n'est que le résidu du modèle"));
+    if (res.nOutDomain) info.push(t('{n} période(s) hors domaine du modèle (« {f} » = 0) non comptées', { n: res.nOutDomain, f: colName(m.nonZero, m.transforms) }));
     const nOut = ctx.nExtrapolated(lines);
     if (nOut) info.push(ctx.extrapolationNote(nOut));
-    if (!sameSite(m)) info.push('attention : IPE créé sur un autre site');
+    if (!sameSite(m)) info.push(t('attention : IPE créé sur un autre site'));
     msg('suivi-msg', info.join(' · '), sameSite(m) ? '' : 'err');
 
     // Graphique principal : tout l'historique ; référence en turquoise, suivi en vert (glissable)
@@ -1393,14 +1422,14 @@
     if (full || !charts.suivi) {
       const opts = baseOptions({ y2: true, yTitle: u });
       opts.events = ['mousemove', 'mouseout'];
-      opts.scales.y2.title = { display: true, text: `Écart cumulé réel − attendu (${u})` };
+      opts.scales.y2.title = { display: true, text: t('Écart cumulé réel − attendu ({u})', { u }) };
       const z = clampZoom(state.suiviZoom);
       state.suiviZoom = z;
       opts.scales.x = { min: z ? z[0] : undefined, max: z ? z[1] : undefined, ticks: { autoSkip: true, maxRotation: 60 } };
       // Légende : les barres « Réel » changent de couleur selon la période, on détaille donc les trois couleurs
       opts.plugins.legend = { labels: { generateLabels: chart => {
         const hidden = !chart.isDatasetVisible(0);
-        const real = [['Réel · référence', '#00B4B7'], ['Réel · suivi', SAVE], ['Réel · hors périodes', '#d3dadf']]
+        const real = [[t('Réel · référence'), '#00B4B7'], [t('Réel · suivi'), SAVE], [t('Réel · hors périodes'), '#d3dadf']]
           .map(([text, c]) => ({ text, fillStyle: c, strokeStyle: c, lineWidth: 0, pointStyle: 'rect', hidden, datasetIndex: 0 }));
         const others = Chart.defaults.plugins.legend.labels.generateLabels(chart).filter(l => l.datasetIndex > 0);
         return [...real, ...others];
@@ -1409,9 +1438,9 @@
         data: {
           labels: rows.map(r => periodLabel(r.date)),
           datasets: [
-            { type: 'bar', label: 'Réel', data: reel, order: 3, backgroundColor: ctx => barColor(ctx.dataIndex) },
-            { type: 'line', label: 'Attendu (modèle)', data: att, borderColor: EXPECTED_LINE, backgroundColor: EXPECTED_LINE, borderDash: [6, 4], borderWidth: 2, pointRadius: 2, pointStyle: 'circle', tension: 0, order: 2, spanGaps: false },
-            { type: 'line', label: 'Écart cumulé (réel − attendu)', data: cumArr, borderColor: '#212b36', backgroundColor: '#212b36', yAxisID: 'y2', tension: 0.2, pointRadius: 1.5, order: 1, spanGaps: false },
+            { type: 'bar', label: t('Réel'), data: reel, order: 3, backgroundColor: ctx => barColor(ctx.dataIndex) },
+            { type: 'line', label: t('Attendu (modèle)'), data: att, borderColor: EXPECTED_LINE, backgroundColor: EXPECTED_LINE, borderDash: [6, 4], borderWidth: 2, pointRadius: 2, pointStyle: 'circle', tension: 0, order: 2, spanGaps: false },
+            { type: 'line', label: t('Écart cumulé (réel − attendu)'), data: cumArr, borderColor: '#212b36', backgroundColor: '#212b36', yAxisID: 'y2', tension: 0.2, pointRadius: 1.5, order: 1, spanGaps: false },
           ],
         },
         plugins: [windowPlugin],
@@ -1428,33 +1457,33 @@
     if (!lines.length) { $('suivi-kpis').innerHTML = ''; $('suivi-table').innerHTML = ''; if (charts.suiviDelta) { charts.suiviDelta.destroy(); delete charts.suiviDelta; } return; }
 
     const { totR, totA, totE, se, tc } = res;
-    const tag = e => (isSaving(e) ? 'économie' : 'surconsommation');
+    const tag = e => (isSaving(e) ? t('économie') : t('surconsommation'));
     const cls = e => (isSaving(e) ? 'ok' : 'bad');
     $('suivi-kpis').innerHTML =
-      kpi(`Réel (${u})`, autoFmt(totR)) + kpi(`Attendu (${u})`, autoFmt(totA)) +
-      kpi(`Écart réel − attendu (${u}) · ${tag(totE)}`, signed(totE), cls(totE)) +
-      kpi(`Écart relatif · ${tag(totE)}`, (totE > 0 ? '+' : '') + pct(totE / totA), cls(totE)) +
-      kpi('IPE moyen (réel/attendu)', fmt(totR / totA, 3), cls(totE)) +
+      kpi(t('Réel ({u})', { u }), autoFmt(totR)) + kpi(t('Attendu ({u})', { u }), autoFmt(totA)) +
+      kpi(`${t('Écart réel − attendu ({u})', { u })} · ${tag(totE)}`, signed(totE), cls(totE)) +
+      kpi(`${t('Écart relatif')} · ${tag(totE)}`, (totE > 0 ? '+' : '') + pct(totE / totA), cls(totE)) +
+      kpi(t('IPE moyen (réel/attendu)'), fmt(totR / totA, 3), cls(totE)) +
       (isFinite(se)
-        ? kpi(`Incertitude 95 % (${u})`, '± ' + autoFmt(tc * se), '', `t (${fmt(tc, 2)}) × erreur type (${autoFmt(se)}) de la consommation attendue ; suppose des résidus indépendants`) +
-          kpi('|Écart| > 2 × erreur type (IPMVP)', Math.abs(totE) > 2 * se ? 'Oui' : 'Non', Math.abs(totE) > 2 * se ? 'ok' : 'bad', `|écart| = ${autoFmt(Math.abs(totE))} ; 2 × erreur type = ${autoFmt(2 * se)}`)
-        : kpi('Incertitude', '–', '', "IPE enregistré avec une version antérieure : réenregistre-le pour calculer l'incertitude"));
+        ? kpi(t('Incertitude 95 % ({u})', { u }), '± ' + autoFmt(tc * se), '', t('t ({tc}) × erreur type ({se}) de la consommation attendue ; suppose des résidus indépendants', { tc: fmt(tc, 2), se: autoFmt(se) })) +
+          kpi(t('|Écart| > 2 × erreur type (IPMVP)'), Math.abs(totE) > 2 * se ? t('Oui') : t('Non'), Math.abs(totE) > 2 * se ? 'ok' : 'bad', t('|écart| = {e} ; 2 × erreur type = {se2}', { e: autoFmt(Math.abs(totE)), se2: autoFmt(2 * se) }))
+        : kpi(t('Incertitude'), '–', '', t("IPE enregistré avec une version antérieure : réenregistre-le pour calculer l'incertitude")));
 
-    $('suivi-table').innerHTML = `<tr><th>Période</th><th>Réel (${u})</th><th>Attendu (${u})</th><th>Écart réel − attendu (${u})</th><th>Écart (%)</th><th>IPE réel/attendu</th><th>Écart cumulé (${u})</th></tr>` +
+    $('suivi-table').innerHTML = `<tr><th>${t('Période')}</th><th>${t('Réel ({u})', { u })}</th><th>${t('Attendu ({u})', { u })}</th><th>${t('Écart réel − attendu ({u})', { u })}</th><th>${t('Écart (%)')}</th><th>${t('IPE réel/attendu')}</th><th>${t('Écart cumulé ({u})', { u })}</th></tr>` +
       lines.map(l => `<tr><td>${periodLabel(l.date)}</td><td>${autoFmt(l.reel)}</td><td>${autoFmt(l.att)}</td><td class="${isSaving(l.ecart) ? 'good' : 'warn'}">${signed(l.ecart)}</td><td>${(l.ecartPct > 0 ? '+' : '') + pct(l.ecartPct)}</td><td>${fmt(l.ipe, 3)}</td><td class="${isSaving(l.cum) ? 'good' : 'warn'}">${signed(l.cum)}</td></tr>`).join('');
     state.suiviLines = lines; state.suiviModel = m;
 
     // Écart par période : vert = économie, orange = surconsommation
-    const delta = baseOptions({ y2: true, yTitle: `Réel − attendu (${u})` });
-    delta.scales.y2.ticks.callback = v => fmt(v, 0) + ' %';
-    delta.scales.y2.title = { display: true, text: "% de l'attendu" };
-    delta.plugins.tooltip.callbacks.label = c => c.dataset.yAxisID === 'y2' ? `${c.dataset.label} : ${fmt(c.parsed.y, 1)} %` : `${c.dataset.label} : ${signed(c.parsed.y)} ${u} (${tag(c.parsed.y)})`;
+    const delta = baseOptions({ y2: true, yTitle: t('Réel − attendu ({u})', { u }) });
+    delta.scales.y2.ticks.callback = v => fmt(v, 0) + PCT;
+    delta.scales.y2.title = { display: true, text: t("% de l'attendu") };
+    delta.plugins.tooltip.callbacks.label = c => c.dataset.yAxisID === 'y2' ? kv(c.dataset.label, fmt(c.parsed.y, 1) + PCT) : kv(c.dataset.label, `${signed(c.parsed.y)} ${u} (${tag(c.parsed.y)})`);
     makeChart('suiviDelta', $('chart-suivi-delta'), {
       data: {
         labels: lines.map(l => periodLabel(l.date)),
         datasets: [
-          { type: 'bar', label: 'Réel − attendu', data: lines.map(l => l.ecart), backgroundColor: lines.map(l => (isSaving(l.ecart) ? SAVE : OVER)), order: 2 },
-          { type: 'line', label: 'Écart (%)', data: lines.map(l => l.ecartPct * 100), borderColor: '#7f8c8d', backgroundColor: '#7f8c8d', yAxisID: 'y2', pointRadius: 2, tension: 0.2, order: 1 },
+          { type: 'bar', label: t('Réel − attendu'), data: lines.map(l => l.ecart), backgroundColor: lines.map(l => (isSaving(l.ecart) ? SAVE : OVER)), order: 2 },
+          { type: 'line', label: t('Écart (%)'), data: lines.map(l => l.ecartPct * 100), borderColor: '#7f8c8d', backgroundColor: '#7f8c8d', yAxisID: 'y2', pointRadius: 2, tension: 0.2, order: 1 },
         ],
       },
       options: delta,
@@ -1467,30 +1496,33 @@
     a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  // CSV au format Excel de la langue : « ; » et virgule décimale en français, « , » et point décimal en anglais
+  const CSV_SEP = FR ? ';' : ',';
+  const csvNum = (v, d = 0) => (isFinite(v) ? (FR ? v.toFixed(d).replace('.', ',') : v.toFixed(d)) : '');
+  const csvCell = s => (String(s).includes(CSV_SEP) || /["\r\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : String(s));
   function exportSuivi() {
     const L = state.suiviLines; if (!L) return;
     const u = UNITS[state.suiviModel.unit || 'kWh'].label;
-    const n = (v, d = 0) => isFinite(v) ? v.toFixed(d).replace('.', ',') : '';
-    const d = Math.abs(L[0]?.reel) < 100 ? 3 : 0;
-    const csv = [`Période;Réel (${u});Attendu (${u});Écart réel - attendu (${u});Écart (%);IPE réel/attendu;Écart cumulé (${u})`,
-      ...L.map(l => [l.date, n(l.reel, d), n(l.att, d), n(l.ecart, d), n(l.ecartPct * 100, 2), n(l.ipe, 4), n(l.cum, d)].join(';'))].join('\r\n');
+    const n = csvNum, d = Math.abs(L[0]?.reel) < 100 ? 3 : 0;
+    const csv = [[t('Période'), t('Réel ({u})', { u }), t('Attendu ({u})', { u }), t('Écart réel - attendu ({u})', { u }), t('Écart (%)'), t('IPE réel/attendu'), t('Écart cumulé ({u})', { u })].map(csvCell).join(CSV_SEP),
+      ...L.map(l => [l.date, n(l.reel, d), n(l.att, d), n(l.ecart, d), n(l.ecartPct * 100, 2), n(l.ipe, 4), n(l.cum, d)].join(CSV_SEP))].join('\r\n');
     download(`suivi_${state.suiviModel.name.replace(/[^\w-]+/g, '_')}.csv`, '﻿' + csv, 'text/csv');
   }
 
   // ---------- Actions de performance énergétique ----------
   // Une action pointe vers un IPE (sa référence = SER) et ajoute une période de travaux, une période de suivi,
   // les économies prévues (ex ante) et l'investissement. Les économies se calculent hors travaux, du bon côté des travaux.
-  const STATUS = { planned: 'Prévue', in_progress: 'En cours', implemented: 'Réalisée', verified: 'Vérifiée' };
+  const STATUS = { planned: t('Prévue'), in_progress: t('En cours'), implemented: t('Réalisée'), verified: t('Vérifiée') };
   const IMPL_COLOR = '#E8A93A', IMPL_HATCH = 'rgba(232,169,58,0.45)';
   const activeAction = () => state.actions.find(a => a.id === state.activeActionId);
   const actionOnSite = a => state.ds && ((a.siteUuid && a.siteUuid === state.ds.siteUuid) || a.site === state.ds.name);
   const modelOf = a => state.models.find(m => m.id === a.modelId) || null;
 
   function renderActionsList() {
-    const t = $('actions-list');
-    if (!state.actions.length) { t.innerHTML = '<p class="muted">Aucune action. Crée-en une avec « Nouvelle action » : il faut un IPE enregistré dont la référence précède (ou suit) les travaux.</p>'; return; }
+    const box = $('actions-list');
+    if (!state.actions.length) { box.innerHTML = `<p class="muted">${t('Aucune action. Crée-en une avec « Nouvelle action » : il faut un IPE enregistré dont la référence précède (ou suit) les travaux.')}</p>`; return; }
     const list = [...state.actions].sort((a, b) => actionOnSite(b) - actionOnSite(a) || (a.implFrom || '').localeCompare(b.implFrom || ''));
-    t.innerHTML = list.map(a => {
+    box.innerHTML = list.map(a => {
       const m = modelOf(a);
       return `
       <div class="model-item ${a.id === state.activeActionId ? 'active-model' : ''} ${actionOnSite(a) ? '' : 'other-site'}" data-id="${a.id}">
@@ -1498,17 +1530,17 @@
           <div class="model-name">${esc(a.name)} <span class="status status-${a.status}">${STATUS[a.status] || ''}</span></div>
           <div class="model-meta">
             <span>${esc(a.site)}</span>
-            <span>travaux ${periodLabel(a.implFrom, a.granularity)} → ${periodLabel(a.implTo, a.granularity)}</span>
-            <span>${m ? 'IPE ' + esc(m.name) : '<span class="warn">sans IPE</span>'}</span>
+            <span>${t('travaux {from} → {to}', { from: periodLabel(a.implFrom, a.granularity), to: periodLabel(a.implTo, a.granularity) })}</span>
+            <span>${m ? t('IPE {name}', { name: esc(m.name) }) : `<span class="warn">${t('sans IPE')}</span>`}</span>
           </div>
         </div>
-        <button class="link" data-del="${a.id}" title="Supprimer cette action">✕</button>
+        <button class="link" data-del="${a.id}" title="${esc(t('Supprimer cette action'))}">✕</button>
       </div>`;
     }).join('');
-    t.querySelectorAll('.model-item').forEach(el => el.addEventListener('click', async e => {
+    box.querySelectorAll('.model-item').forEach(el => el.addEventListener('click', async e => {
       const del = e.target.dataset.del;
       if (del) {
-        if (!confirm('Supprimer cette action ?')) return;
+        if (!confirm(t('Supprimer cette action ?'))) return;
         state.actions = state.actions.filter(a => a.id !== del);
         if (state.activeActionId === del) state.activeActionId = state.actions[0]?.id || null;
       } else state.activeActionId = el.dataset.id;
@@ -1517,14 +1549,14 @@
   }
 
   async function newAction() {
-    if (!state.ds) { msg('act-list-msg', "Charge d'abord des données (onglet Données).", 'err'); return; }
+    if (!state.ds) { msg('act-list-msg', t("Charge d'abord des données (onglet Données)."), 'err'); return; }
     const rows = state.ds.rows, n = rows.length;
     const am = activeModel();
     const m = am && sameSite(am) ? am : state.models.find(sameSite) || am || null;
     const rb = m ? lastAtOrBefore(m.refTo) : -1;
     const ia = rb >= 0 && rb + 1 < n ? rb + 1 : n - 1;
     const act = {
-      id: Date.now().toString(36), name: 'Nouvelle action', status: 'planned', description: '',
+      id: Date.now().toString(36), name: t('Nouvelle action'), status: 'planned', description: '',
       site: state.ds.name, siteUuid: state.ds.siteUuid || null, granularity: state.ds.granularity, modelId: m ? m.id : null,
       implFrom: rows[ia].date, implTo: rows[ia].date, repFrom: rows[Math.min(n - 1, ia + 1)].date, repTo: null, repOpen: true,
       expected: null, capex: null, created: new Date().toISOString(),
@@ -1537,6 +1569,7 @@
     $('act-name').focus(); $('act-name').select();
   }
 
+  const actRefText = m => t("Référence de l'IPE : {from} → {to} · {target}", { from: periodLabel(m.refFrom, m.granularity), to: periodLabel(m.refTo, m.granularity), target: colName(m.target, m.transforms) });
   // Formulaire : remplissage depuis l'action active
   function fillActionForm(act) {
     $('act-name').value = act.name || '';
@@ -1546,12 +1579,12 @@
     $('act-exp').value = act.expected ? act.expected.value : '';
     $('act-exp-kind').value = act.expected ? act.expected.kind : 'abs';
     const ms = [...state.models].sort((a, b) => sameSite(b) - sameSite(a));
-    $('act-model').innerHTML = '<option value="">(choisir un IPE)</option>' +
-      ms.map(m => `<option value="${m.id}">${esc(m.name)}${sameSite(m) ? '' : ' (autre site)'}</option>`).join('');
+    $('act-model').innerHTML = `<option value="">${t('(choisir un IPE)')}</option>` +
+      ms.map(m => `<option value="${m.id}">${esc(m.name)}${sameSite(m) ? '' : ' ' + t('(autre site)')}</option>`).join('');
     $('act-model').value = modelOf(act) ? act.modelId : '';
     const m = modelOf(act);
-    $('act-exp-kind').options[0].textContent = `${m ? UNITS[m.unit || 'kWh'].label : 'kWh'}/an`;
-    $('act-ref').textContent = m ? `Référence de l'IPE : ${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)} · ${m.target}` : '';
+    $('act-exp-kind').options[0].textContent = t('{u}/an', { u: m ? UNITS[m.unit || 'kWh'].label : 'kWh' });
+    $('act-ref').textContent = m ? actRefText(m) : '';
     const ok = state.ds && actionOnSite(act);
     ['act-impl-from', 'act-impl-to', 'act-rep-from', 'act-rep-to', 'act-rep-len', 'act-rep-open'].forEach(id => { $(id).disabled = !ok; });
     if (!ok) { ['act-impl-from', 'act-impl-to', 'act-rep-from', 'act-rep-to'].forEach(id => { $(id).innerHTML = ''; }); $('act-picks').innerHTML = ''; return; }
@@ -1571,7 +1604,7 @@
   // Formulaire -> action (enregistrement différé), puis recalcul
   function actionFormChanged(full = true) {
     const act = activeAction(); if (!act) return;
-    act.name = $('act-name').value.trim() || 'Action sans nom';
+    act.name = $('act-name').value.trim() || t('Action sans nom');
     act.status = $('act-status').value;
     act.description = $('act-desc').value;
     act.modelId = $('act-model').value || null;
@@ -1597,8 +1630,8 @@
     if (full) {
       renderActionsList();
       const m = modelOf(act);
-      $('act-exp-kind').options[0].textContent = `${m ? UNITS[m.unit || 'kWh'].label : 'kWh'}/an`;
-      $('act-ref').textContent = m ? `Référence de l'IPE : ${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)} · ${m.target}` : '';
+      $('act-exp-kind').options[0].textContent = t('{u}/an', { u: m ? UNITS[m.unit || 'kWh'].label : 'kWh' });
+      $('act-ref').textContent = m ? actRefText(m) : '';
     }
     renderActionResult(full);
   }
@@ -1608,12 +1641,12 @@
     const rows = state.ds.rows, n = rows.length, N = DEFAULT_LEN[state.ds.granularity] || 12, opts = [];
     const m = modelOf(activeAction() || {});
     const backward = m && firstAtOrAfter(m.refFrom) > impl[1];
-    const unitTxt = state.ds.granularity === 'semaine' ? '52 semaines' : state.ds.granularity === 'jour' ? '365 jours' : '12 mois';
+    const unitTxt = t(state.ds.granularity === 'semaine' ? '{n} semaines' : state.ds.granularity === 'jour' ? '{n} jours' : '{n} mois', { n: N });
     if (!backward && impl[1] + 1 < n) {
-      opts.push({ label: `${unitTxt} après les travaux`, a: impl[1] + 1, b: Math.min(n - 1, impl[1] + N) });
-      opts.push({ label: 'Depuis la fin des travaux', a: impl[1] + 1, b: n - 1, open: true });
+      opts.push({ label: t('{len} après les travaux', { len: unitTxt }), a: impl[1] + 1, b: Math.min(n - 1, impl[1] + N) });
+      opts.push({ label: t('Depuis la fin des travaux'), a: impl[1] + 1, b: n - 1, open: true });
     }
-    if (backward && impl[0] > 0) opts.push({ label: `${unitTxt} avant les travaux`, a: Math.max(0, impl[0] - N), b: impl[0] - 1 });
+    if (backward && impl[0] > 0) opts.push({ label: t('{len} avant les travaux', { len: unitTxt }), a: Math.max(0, impl[0] - N), b: impl[0] - 1 });
     [...new Set(rows.map(r => r.date.slice(0, 4)))].forEach(y => {
       const a = firstAtOrAfter(`${y}-01-01`), b = lastAtOrBefore(`${y}-12-31`);
       if (a >= 0 && b > a && (backward ? b < impl[0] : a > impl[1])) opts.push({ label: y, a, b });
@@ -1654,14 +1687,14 @@
   function renderActionResult(full = true) {
     const act = activeAction(); if (!act) return;
     const m = modelOf(act);
-    if (!m) return clearActionResult(state.models.length ? "Choisis l'IPE qui sert de référence à cette action." : "Crée d'abord un IPE (onglet Modèle & SER) : sa référence sert de situation avant travaux.");
-    if (!state.ds) return clearActionResult("Charge des données dans l'onglet Données.");
-    if (!actionOnSite(act)) return clearActionResult(`Cette action concerne le site « ${act.site} » : charge ses données pour calculer les économies.`);
+    if (!m) return clearActionResult(state.models.length ? t("Choisis l'IPE qui sert de référence à cette action.") : t("Crée d'abord un IPE (onglet Modèle & SER) : sa référence sert de situation avant travaux."));
+    if (!state.ds) return clearActionResult(t("Charge des données dans l'onglet Données."));
+    if (!actionOnSite(act)) return clearActionResult(t('Cette action concerne le site « {site} » : charge ses données pour calculer les économies.', { site: act.site }));
     const ctx = ipeContext(m);
     if (ctx.error) return clearActionResult(ctx.error);
     const { rows, reel, att, refBand, u, unit } = ctx, n = rows.length, gran = state.ds.granularity;
     const impl = [idxOf($('act-impl-from').value), idxOf($('act-impl-to').value)];
-    if (impl[0] < 0 || impl[1] < 0) return clearActionResult('Période de travaux hors des données chargées.');
+    if (impl[0] < 0 || impl[1] < 0) return clearActionResult(t('Période de travaux hors des données chargées.'));
     const rep = getRange('act');
     const sp = Savings.splitPeriods(refBand, impl, rep);
     const res = Savings.compute(m, ctx.points(sp.keep), { backcast: sp.backcast });
@@ -1671,17 +1704,19 @@
 
     // Contrôles de cohérence des périodes
     const notes = [], errs = [];
-    if (sp.refOverlapsImpl) errs.push(`la référence de l'IPE (${periodLabel(m.refFrom)} → ${periodLabel(m.refTo)}) recoupe les travaux : elle mélange l'avant et l'après. Choisis un IPE dont la référence s'arrête avant les travaux, ou commence après`);
-    if (refBand[0] < 0) notes.push("la référence de l'IPE n'est pas dans les données chargées : elle est supposée antérieure aux travaux");
-    if (sp.backcast) notes.push("référence postérieure aux travaux (post → ante) : le suivi porte sur la période avant travaux, une consommation supérieure à l'attendu y est une économie");
-    if (sp.dropped.impl) notes.push(`${sp.dropped.impl} période(s) de travaux retirée(s) du suivi`);
-    if (sp.dropped.wrongSide) notes.push(`${sp.dropped.wrongSide} période(s) ${sp.backcast ? 'postérieure(s)' : 'antérieure(s)'} aux travaux retirée(s) du suivi : elles ne mesurent pas l'action`);
-    if (sp.dropped.ref) notes.push(`${sp.dropped.ref} période(s) de la référence retirée(s) du suivi`);
-    if (res.nOutDomain) notes.push(`${res.nOutDomain} période(s) hors domaine du modèle (« ${m.nonZero} » = 0) non comptées`);
+    if (sp.refOverlapsImpl) errs.push(t("la référence de l'IPE ({from} → {to}) recoupe les travaux : elle mélange l'avant et l'après. Choisis un IPE dont la référence s'arrête avant les travaux, ou commence après", { from: periodLabel(m.refFrom), to: periodLabel(m.refTo) }));
+    if (refBand[0] < 0) notes.push(t("la référence de l'IPE n'est pas dans les données chargées : elle est supposée antérieure aux travaux"));
+    if (sp.backcast) notes.push(t("référence postérieure aux travaux (post → ante) : le suivi porte sur la période avant travaux, une consommation supérieure à l'attendu y est une économie"));
+    if (sp.dropped.impl) notes.push(t('{n} période(s) de travaux retirée(s) du suivi', { n: sp.dropped.impl }));
+    if (sp.dropped.wrongSide) notes.push(sp.backcast
+      ? t("{n} période(s) postérieure(s) aux travaux retirée(s) du suivi : elles ne mesurent pas l'action", { n: sp.dropped.wrongSide })
+      : t("{n} période(s) antérieure(s) aux travaux retirée(s) du suivi : elles ne mesurent pas l'action", { n: sp.dropped.wrongSide }));
+    if (sp.dropped.ref) notes.push(t('{n} période(s) de la référence retirée(s) du suivi', { n: sp.dropped.ref }));
+    if (res.nOutDomain) notes.push(t('{n} période(s) hors domaine du modèle (« {f} » = 0) non comptées', { n: res.nOutDomain, f: colName(m.nonZero, m.transforms) }));
     const nOut = ctx.nExtrapolated(res.lines);
     if (nOut) notes.push(ctx.extrapolationNote(nOut));
-    if (res.n && res.n < Savings.perYear(gran) - 0.5) notes.push(`suivi de ${res.n} période(s), moins d'un an : les valeurs annuelles supposent des économies réparties uniformément sur l'année`);
-    if (!res.n) errs.push(sp.backcast ? 'aucune période de suivi exploitable : place la période de suivi avant les travaux' : 'aucune période de suivi exploitable : place la période de suivi après les travaux');
+    if (res.n && res.n < Savings.perYear(gran) - 0.5) notes.push(t("suivi de {n} période(s), moins d'un an : les valeurs annuelles supposent des économies réparties uniformément sur l'année", { n: res.n }));
+    if (!res.n) errs.push(sp.backcast ? t('aucune période de suivi exploitable : place la période de suivi avant les travaux') : t('aucune période de suivi exploitable : place la période de suivi après les travaux'));
     const all = [...errs, ...notes].map(s => s[0].toUpperCase() + s.slice(1));
     msg('act-msg', all.join(' · ') + (all.length ? '.' : ''), errs.length ? 'err' : '');
 
@@ -1693,26 +1728,26 @@
     const expOver = Savings.expectedOver(act.expected, res, gran);
     const eur = savingsInEuro(res.lines, unit), eurYear = Savings.annualize(eur, res.n, gran);
     let html =
-      kpi(`Économies mesurées (${u})`, autoFmt(save), save > 0 ? 'ok' : 'bad', save > 0 ? 'Attendu − réel sur les périodes de suivi retenues' : 'Négatif : surconsommation par rapport à la situation de référence') +
-      kpi('Économies relatives', pct(res.savingPct), save > 0 ? 'ok' : 'bad', "En % de la consommation attendue sans l'action") +
+      kpi(t('Économies mesurées ({u})', { u }), autoFmt(save), save > 0 ? 'ok' : 'bad', save > 0 ? t('Attendu − réel sur les périodes de suivi retenues') : t('Négatif : surconsommation par rapport à la situation de référence')) +
+      kpi(t('Économies relatives'), pct(res.savingPct), save > 0 ? 'ok' : 'bad', t("En % de la consommation attendue sans l'action")) +
       (isFinite(res.se)
-        ? kpi(`Incertitude 95 % (${u})`, '± ' + autoFmt(res.u95), '', `t (${fmt(res.tc, 2)}) × erreur type (${autoFmt(res.se)}) de la consommation attendue ; suppose des résidus indépendants. Incertitude relative : ${pct(res.u95 / Math.abs(save), 0)}`) +
-          kpi('Significatives (IPMVP)', res.significant ? 'Oui' : 'Non', res.significant ? 'ok' : 'bad', `|économies| = ${autoFmt(Math.abs(save))} ; 2 × erreur type = ${autoFmt(2 * res.se)}`)
-        : kpi('Incertitude', '–', '', "IPE enregistré avec une version antérieure : réenregistre-le pour calculer l'incertitude")) +
-      kpi(`Économies annuelles (${u}/an)`, autoFmt(annual), '', `${res.n} période(s) de suivi ramenée(s) à un an`);
+        ? kpi(t('Incertitude 95 % ({u})', { u }), '± ' + autoFmt(res.u95), '', t('t ({tc}) × erreur type ({se}) de la consommation attendue ; suppose des résidus indépendants. Incertitude relative : {rel}', { tc: fmt(res.tc, 2), se: autoFmt(res.se), rel: pct(res.u95 / Math.abs(save), 0) })) +
+          kpi(t('Significatives (IPMVP)'), res.significant ? t('Oui') : t('Non'), res.significant ? 'ok' : 'bad', t('|économies| = {s} ; 2 × erreur type = {se2}', { s: autoFmt(Math.abs(save)), se2: autoFmt(2 * res.se) }))
+        : kpi(t('Incertitude'), '–', '', t("IPE enregistré avec une version antérieure : réenregistre-le pour calculer l'incertitude"))) +
+      kpi(t('Économies annuelles ({u}/an)', { u }), autoFmt(annual), '', t('{n} période(s) de suivi ramenée(s) à un an', { n: res.n }));
     if (isFinite(expOver)) {
       const ratio = save / expOver, reached = save + (isFinite(res.u95) ? res.u95 : 0) >= expOver;
-      html += kpi(`Économies prévues (${u}/an)`, autoFmt(Savings.annualize(expOver, res.n, gran)), '', act.expected.kind === 'pct' ? `${fmt(act.expected.value, 1)} % de la consommation attendue` : 'Valeur saisie') +
-        kpi('Taux de réalisation', pct(ratio, 0), reached ? 'ok' : 'bad', `Mesuré / prévu sur la période de suivi. Vert si le prévu est atteint, incertitude comprise (${autoFmt(save)} ± ${autoFmt(res.u95)} contre ${autoFmt(expOver)} prévus)`);
+      html += kpi(t('Économies prévues ({u}/an)', { u }), autoFmt(Savings.annualize(expOver, res.n, gran)), '', act.expected.kind === 'pct' ? t('{v} % de la consommation attendue', { v: fmt(act.expected.value, 1) }) : t('Valeur saisie')) +
+        kpi(t('Taux de réalisation'), pct(ratio, 0), reached ? 'ok' : 'bad', t('Mesuré / prévu sur la période de suivi. Vert si le prévu est atteint, incertitude comprise ({s} ± {u95} contre {exp} prévus)', { s: autoFmt(save), u95: autoFmt(res.u95), exp: autoFmt(expOver) }));
     }
     if (isFinite(eurYear)) {
-      html += kpi('Économies (€/an)', fmt(eurYear, 0), '', unit === 'eur' ? '' : 'kWh économisés × coût du kWh du site à chaque période');
-      if (act.capex) html += kpi('Temps de retour (ans)', eurYear > 0 ? fmt(act.capex / eurYear, 1) : '–', eurYear > 0 ? '' : 'bad', `Investissement ${fmt(act.capex, 0)} € / économies annuelles`);
+      html += kpi(t('Économies (€/an)'), fmt(eurYear, 0), '', unit === 'eur' ? '' : t('kWh économisés × coût du kWh du site à chaque période'));
+      if (act.capex) html += kpi(t('Temps de retour (ans)'), eurYear > 0 ? fmt(act.capex / eurYear, 1) : '–', eurYear > 0 ? '' : 'bad', t('Investissement {capex} € / économies annuelles', { capex: fmt(act.capex, 0) }));
     }
     $('act-kpis').innerHTML = html;
 
     const withTarget = !!act.expected;
-    $('act-table').innerHTML = `<tr><th>Période</th><th>Réel (${u})</th><th>Attendu (${u})</th><th>Économie (${u})</th><th>Économie (%)</th><th>Économies cumulées (${u})</th>${withTarget ? `<th>Objectif (${u})</th>` : ''}</tr>` +
+    $('act-table').innerHTML = `<tr><th>${t('Période')}</th><th>${t('Réel ({u})', { u })}</th><th>${t('Attendu ({u})', { u })}</th><th>${t('Économie ({u})', { u })}</th><th>${t('Économie (%)')}</th><th>${t('Économies cumulées ({u})', { u })}</th>${withTarget ? `<th>${t('Objectif ({u})', { u })}</th>` : ''}</tr>` +
       res.lines.map(l => `<tr><td>${periodLabel(l.date)}</td><td>${autoFmt(l.reel)}</td><td>${autoFmt(l.att)}</td><td class="${l.saving > 0 ? 'good' : 'warn'}">${signed(l.saving)}</td><td>${pct(l.saving / l.att)}</td><td class="${l.cumSaving > 0 ? 'good' : 'warn'}">${signed(l.cumSaving)}</td>${withTarget ? `<td>${autoFmt(Savings.targetAt(act.expected, l.att, gran, res.backcast))}</td>` : ''}</tr>`).join('');
   }
 
@@ -1731,7 +1766,7 @@
       if (i >= v.rep[0] && i <= v.rep[1]) return rgba(SAVE, 0.35);
       return '#d3dadf';
     };
-    const extra = [{ range: state.actView.impl, hatch: IMPL_HATCH, edge: IMPL_COLOR, text: 'Travaux' }];
+    const extra = [{ range: state.actView.impl, hatch: IMPL_HATCH, edge: IMPL_COLOR, text: t('Travaux') }];
     if (!full && charts.action) {
       charts.action.data.datasets[2].data = target;
       charts.action.data.datasets[3].data = cumArr;
@@ -1742,11 +1777,11 @@
     const opts = baseOptions({ y2: true, yTitle: u });
     opts.events = ['mousemove', 'mouseout'];
     opts.animation = false;
-    opts.scales.y2.title = { display: true, text: `Économies cumulées (${u})` };
+    opts.scales.y2.title = { display: true, text: t('Économies cumulées ({u})', { u }) };
     opts.scales.x = { ticks: { autoSkip: true, maxRotation: 60 } };
     opts.plugins.legend = { labels: { generateLabels: chart => {
       const hidden = !chart.isDatasetVisible(0);
-      const real = [['Réel · référence', '#00B4B7'], ['Réel · travaux', IMPL_COLOR], ['Réel · suivi', SAVE], ['Réel · hors périodes', '#d3dadf']]
+      const real = [[t('Réel · référence'), '#00B4B7'], [t('Réel · travaux'), IMPL_COLOR], [t('Réel · suivi'), SAVE], [t('Réel · hors périodes'), '#d3dadf']]
         .map(([text, c]) => ({ text, fillStyle: c, strokeStyle: c, lineWidth: 0, pointStyle: 'rect', hidden, datasetIndex: 0 }));
       const others = Chart.defaults.plugins.legend.labels.generateLabels(chart).filter(l => l.datasetIndex > 0 && !(l.datasetIndex === 2 && !act.expected));
       return [...real, ...others];
@@ -1755,10 +1790,10 @@
       data: {
         labels: rows.map(r => periodLabel(r.date)),
         datasets: [
-          { type: 'bar', label: 'Réel', data: reel, order: 4, backgroundColor: c => barColor(c.dataIndex) },
-          { type: 'line', label: "Attendu sans l'action (IPE)", data: att, borderColor: EXPECTED_LINE, backgroundColor: EXPECTED_LINE, borderDash: [6, 4], borderWidth: 2, pointRadius: 2, tension: 0, order: 3, spanGaps: false },
-          { type: 'line', label: 'Objectif (attendu − économies prévues)', data: target, borderColor: '#4f8f14', backgroundColor: '#4f8f14', borderDash: [2, 3], borderWidth: 2, pointRadius: 0, tension: 0, order: 2, spanGaps: false },
-          { type: 'line', label: 'Économies cumulées', data: cumArr, borderColor: '#212b36', backgroundColor: '#212b36', yAxisID: 'y2', tension: 0.2, pointRadius: 1.5, order: 1, spanGaps: false },
+          { type: 'bar', label: t('Réel'), data: reel, order: 4, backgroundColor: c => barColor(c.dataIndex) },
+          { type: 'line', label: t("Attendu sans l'action (IPE)"), data: att, borderColor: EXPECTED_LINE, backgroundColor: EXPECTED_LINE, borderDash: [6, 4], borderWidth: 2, pointRadius: 2, tension: 0, order: 3, spanGaps: false },
+          { type: 'line', label: t('Objectif (attendu − économies prévues)'), data: target, borderColor: '#4f8f14', backgroundColor: '#4f8f14', borderDash: [2, 3], borderWidth: 2, pointRadius: 0, tension: 0, order: 2, spanGaps: false },
+          { type: 'line', label: t('Économies cumulées'), data: cumArr, borderColor: '#212b36', backgroundColor: '#212b36', yAxisID: 'y2', tension: 0.2, pointRadius: 1.5, order: 1, spanGaps: false },
         ],
       },
       plugins: [windowPlugin],
@@ -1773,11 +1808,13 @@
 
   function exportAction() {
     const r = state.actRes; if (!r || !r.res.n) return;
-    const n = (v, d = 0) => isFinite(v) ? v.toFixed(d).replace('.', ',') : '';
+    const n = csvNum;
     const L = r.res.lines, d = Math.abs(L[0]?.reel) < 100 ? 3 : 0, gran = state.ds.granularity, u = r.u;
-    const csv = [`Période;Réel (${u});Attendu (${u});Économie (${u});Économie (%);Économies cumulées (${u})${r.act.expected ? `;Objectif (${u})` : ''}`,
+    const head = [t('Période'), t('Réel ({u})', { u }), t('Attendu ({u})', { u }), t('Économie ({u})', { u }), t('Économie (%)'), t('Économies cumulées ({u})', { u })]
+      .concat(r.act.expected ? [t('Objectif ({u})', { u })] : []);
+    const csv = [head.map(csvCell).join(CSV_SEP),
       ...L.map(l => [l.date, n(l.reel, d), n(l.att, d), n(l.saving, d), n(l.saving / l.att * 100, 2), n(l.cumSaving, d)]
-        .concat(r.act.expected ? [n(Savings.targetAt(r.act.expected, l.att, gran, r.res.backcast), d)] : []).join(';'))].join('\r\n');
+        .concat(r.act.expected ? [n(Savings.targetAt(r.act.expected, l.att, gran, r.res.backcast), d)] : []).join(CSV_SEP))].join('\r\n');
     download(`action_${r.act.name.replace(/[^\w-]+/g, '_')}.csv`, '﻿' + csv, 'text/csv');
   }
 
@@ -1796,7 +1833,7 @@
       if (!state.activeActionId && state.actions.length) state.activeActionId = state.actions[0].id;
       await saveModels(); await saveActions();
       renderSuivi(true); renderActions(true);
-    } catch { alert('Fichier JSON invalide.'); }
+    } catch { alert(t('Fichier JSON invalide.')); }
     e.target.value = '';
   }
 
@@ -1823,7 +1860,7 @@
     document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
     $('btn-sample').addEventListener('click', () => {
       const ds = SampleData.make();
-      ds.site = { ...defaultSite(), surface: 2500, cost: [{ startDate: '1970-01-01', number: 0.18 }], co2: [{ startDate: '1970-01-01', number: 52 }], address: 'Site fictif (données exemple)' };
+      ds.site = { ...defaultSite(), surface: 2500, cost: [{ startDate: '1970-01-01', number: 0.18 }], co2: [{ startDate: '1970-01-01', number: 52 }], address: t('Site fictif (données exemple)') };
       loadDataset(ds);
     });
     $('file-csv').addEventListener('change', async e => {
@@ -1833,7 +1870,7 @@
       e.target.value = '';
     });
     $('btn-paste').addEventListener('click', async () => {
-      try { const { ds, warning } = parseCSV($('paste-area').value, $('ds-name').value || 'Site importé'); await loadDataset(ds, warning); }
+      try { const { ds, warning } = parseCSV($('paste-area').value, $('ds-name').value || t('Site importé')); await loadDataset(ds, warning); }
       catch (err) { msg('import-msg', err.message, 'err'); }
     });
     $('ds-name').addEventListener('change', async () => { if (state.ds) { state.ds.name = $('ds-name').value; await saveDs(); renderDataTab(); } });
@@ -1901,7 +1938,14 @@
   }
 
   async function init() {
-    try { $('app-version').textContent = 'Version ' + chrome.runtime.getManifest().version; } catch { $('app-version').textContent = 'Version de test'; }
+    try { $('app-version').textContent = t('Version {v}', { v: chrome.runtime.getManifest().version }); } catch { $('app-version').textContent = t('Version de test'); }
+    // Choix de la langue : rechargement de la page pour tout retraduire
+    if ($('lang-pick')) {
+      const lp = $('lang-pick');
+      lp.innerHTML = Object.entries(I18n.LANGS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
+      lp.value = I18n.lang;
+      lp.addEventListener('change', () => { I18n.setLang(lp.value); location.reload(); });
+    }
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.color = '#637381';
     Chart.defaults.borderColor = 'rgba(145,158,171,0.2)';

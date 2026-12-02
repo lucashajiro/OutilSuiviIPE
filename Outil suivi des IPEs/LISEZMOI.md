@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.13.0)
+# IPE Builder – extension Chrome (prototype v0.14.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -147,3 +147,10 @@ Les IPE sont enregistrés dans le stockage local de Chrome et restent disponible
   Un bâtiment occupé, inoccupé ou en relance après une fermeture ne réagit pas de la même façon au froid. On obtient par exemple : conso = a + b × jours ouvrés + c × DJU[ouvré] + d × DJU[non ouvré] + e × DJU[relance]. Les trois termes sont cochés avec « Jours ouvrés » et le facteur d'origine est décoché (il est la somme des deux premiers termes). Décocher le terme de relance s'il n'est pas significatif.
 - Nouvelle variable calculée **Jours de relance** (voir « Jours ouvrés, non ouvrés, heures d'ouverture »).
 - La répartition par type de jour n'est proposée qu'en données journalières : sur une semaine ou un mois, on ne sait pas quels jours portent le facteur.
+
+## Nouveautés v0.14
+
+- **Interface en français ou en anglais** : choix de la langue sous le menu latéral (icône globe). Au premier lancement, la langue suit celle de Chrome. Le choix est mémorisé.
+- En anglais, les nombres sont au format anglais (point décimal) et les exports CSV utilisent la virgule comme séparateur et le point décimal. En français, rien ne change (format Excel français).
+- Les noms internes des colonnes (« Jours ouvrés », « DJU chauffage »…) restent en français dans les données et les IPE enregistrés : seul l'affichage est traduit. Un IPE créé dans une langue s'utilise dans l'autre.
+- Code : `js/i18n.js` (moteur de traduction, le texte français sert de clé), `js/i18n-en.js` et `js/i18n-en-app.js` (traductions anglaises). Un texte sans traduction reste en français. `tools/smoke-test.js` vérifie que chaque traduction garde les mêmes variables.

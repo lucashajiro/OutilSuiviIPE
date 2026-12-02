@@ -2,7 +2,7 @@
 
 Extension Chrome pour **construire et suivre des Indicateurs de Performance Énergétique (IPE)** à partir des données du dashboard Smart Impulse ou d'un fichier CSV : corrélations, modèle de régression (situation énergétique de référence, SER), puis suivi réel vs attendu et calcul des économies.
 
-Version actuelle : **0.13.0** (prototype). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
+Version actuelle : **0.14.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
 
 ## Installation
 
@@ -80,6 +80,7 @@ Tout le code est dans [`Outil suivi des IPEs/`](Outil%20suivi%20des%20IPEs/). C'
 | `js/app.js` | Logique de l'interface (import, onglets, graphiques, stockage) |
 | `js/stats.js` | Moteur de calcul : régressions, corrélations, statistiques, jours ouvrés |
 | `js/savings.js` | Calcul des économies : réel vs attendu, incertitude, périodes d'une action (référence, travaux, suivi), prévu vs mesuré |
+| `js/i18n.js`, `js/i18n-en.js`, `js/i18n-en-app.js` | Langue de l'interface : moteur de traduction (le texte français sert de clé) et traductions anglaises |
 | `js/sample.js` | Jeu de données d'exemple |
 | `js/update.js` | Bouton « Mettre à jour » : téléchargement depuis GitHub et écriture dans le dossier de l'extension |
 | `lib/chart.umd.js` | [Chart.js](https://www.chartjs.org/) (MIT) |
