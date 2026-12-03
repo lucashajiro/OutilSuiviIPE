@@ -2,7 +2,7 @@
 
 Extension Chrome pour **construire et suivre des Indicateurs de Performance Énergétique (IPE)** à partir des données du dashboard Smart Impulse ou d'un fichier CSV : corrélations, modèle de régression (situation énergétique de référence, SER), puis suivi réel vs attendu et calcul des économies.
 
-Version actuelle : **0.14.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
+Version actuelle : **0.15.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
 
 ## Installation
 
@@ -75,7 +75,7 @@ Tout le code est dans [`Outil suivi des IPEs/`](Outil%20suivi%20des%20IPEs/). C'
 |---|---|
 | `manifest.json` | Manifeste Chrome (MV3) : nom, version, permissions (`storage`, `activeTab`, `scripting`, accès à GitHub pour la mise à jour) |
 | `background.js` | Service worker. Au clic sur l'icône, injecte l'extracteur sur le dashboard puis ouvre `app.html` |
-| `js/extract.js` | Lecture des séries du graphique ECharts du dashboard (exécutée dans la page) |
+| `js/extract.js` | Lecture des séries du graphique ECharts du dashboard (exécutée dans la page), des identifiants du site, de l'installation et des usages (itemid) |
 | `app.html`, `css/app.css` | Interface |
 | `js/app.js` | Logique de l'interface (import, onglets, graphiques, stockage) |
 | `js/stats.js` | Moteur de calcul : régressions, corrélations, statistiques, jours ouvrés |

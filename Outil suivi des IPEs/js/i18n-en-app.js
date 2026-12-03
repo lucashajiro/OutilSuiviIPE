@@ -291,4 +291,5 @@ I18n.add('en', {
   'Graphique trouvé mais données illisibles (structure du dashboard modifiée ?).': 'Chart found but its data could not be read (dashboard structure changed?).',
   'Aucune donnée renvoyée par la page.': 'No data returned by the page.',
   'Lecture impossible : {e}': 'Could not read the page: {e}',
+  '{n} IPE enregistré(s) rattaché(s) à cette installation.': '{n} saved EnPI(s) linked to this installation.',
 });

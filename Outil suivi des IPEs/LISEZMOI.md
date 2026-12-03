@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.14.0)
+# IPE Builder – extension Chrome (prototype v0.15.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -154,3 +154,12 @@ Les IPE sont enregistrés dans le stockage local de Chrome et restent disponible
 - En anglais, les nombres sont au format anglais (point décimal) et les exports CSV utilisent la virgule comme séparateur et le point décimal. En français, rien ne change (format Excel français).
 - Les noms internes des colonnes (« Jours ouvrés », « DJU chauffage »…) restent en français dans les données et les IPE enregistrés : seul l'affichage est traduit. Un IPE créé dans une langue s'utilise dans l'autre.
 - Code : `js/i18n.js` (moteur de traduction, le texte français sert de clé), `js/i18n-en.js` et `js/i18n-en-app.js` (traductions anglaises). Un texte sans traduction reste en français. `tools/smoke-test.js` vérifie que chaque traduction garde les mêmes variables.
+
+## Nouveautés v0.15
+
+Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, qui identifie les installations et les usages autrement que le graphique du dashboard.
+
+- **Installation** : les données lues sur le dashboard gardent l'identifiant de l'installation (second uuid de l'adresse de la page), en plus de celui du site. Un site peut avoir plusieurs installations (ex. « Total by end-use » et « Total by Area ») : les IPE, les actions, les exclusions et les consommations combinées sont désormais rattachés à l'installation.
+- **Usages** : chaque consommation garde l'identifiant de l'usage (itemid, -1 pour le total), le même dans le dashboard et le back-office et indépendant de la langue. Les identifiants des séries du graphique du dashboard ne sont que leur position, et les noms suivent la langue de l'utilisateur (« Bungalow HVAC » sur le dashboard, « Base vie : CVC » dans le back-office).
+- Un IPE enregistré garde l'installation (`installationUuid`), l'usage suivi (`targetItemId`) et, pour une consommation combinée, les usages qui la composent (`targetParts`).
+- **IPE existants** : ils sont complétés automatiquement au prochain chargement de données de leur site depuis le dashboard, si le modèle recalculé sur ces données redonne les mêmes coefficients (même nombre de périodes, coefficients à 0,01 % près). Cette vérification évite de rattacher un IPE à la mauvaise installation d'un site. Un message indique le nombre d'IPE rattachés. Un IPE dont les données de référence ont changé depuis (données recalculées, horaires du site modifiés) n'est pas rattaché : il reste utilisable dans l'application.

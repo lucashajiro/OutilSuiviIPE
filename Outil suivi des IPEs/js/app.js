@@ -122,6 +122,22 @@
   }
   const exclFor = y => new Set((state.ds.excl && state.ds.excl[y]) || []);
   const colOf = k => state.ds.columns.find(c => c.key === k);
+  // Même installation Smart Impulse (un site peut en avoir plusieurs). À défaut d'uuid d'installation
+  // (données ou IPE plus anciens) : même site, ou même nom pour un CSV. a : jeu de données, IPE ou action.
+  function sameSource(a, b = state.ds) {
+    if (!a || !b) return false;
+    if (a.installationUuid && b.installationUuid) return a.installationUuid === b.installationUuid;
+    return !!(a.siteUuid && a.siteUuid === b.siteUuid) || (a.site ?? a.name) === b.name;
+  }
+  // Colonne d'un autre import correspondant à pc : même nom, sinon même usage (itemid, indépendant de la langue),
+  // sinon même série du graphique (simple position : seulement pour des données sans itemid, plus anciennes)
+  function matchCol(pc, columns) {
+    if (!pc) return null;
+    return (pc.itemId != null && columns.find(c => c.itemId === pc.itemId))
+      || columns.find(c => c.key === pc.key)
+      || (pc.sid && pc.itemId == null && columns.find(c => c.sid === pc.sid))
+      || null;
+  }
   // Couleurs : celles du dashboard Smart Impulse quand elles sont connues
   function colorOf(k) {
     const c = colOf(k);
@@ -307,24 +323,23 @@
         if (r.excluded) nExcl++;
       });
     }
-    // Exclusions conservées d'un import à l'autre pour le même site (correspondance par identifiant d'usage)
+    // Exclusions conservées d'un import à l'autre pour la même installation (correspondance par identifiant d'usage)
     ds.excl = {};
     const prev = state.ds;
-    if (prev && prev.excl && ((ds.siteUuid && ds.siteUuid === prev.siteUuid) || ds.name === prev.name)) {
+    const same = sameSource(ds, prev);
+    if (same && prev.excl) {
       Object.entries(prev.excl).forEach(([k, dates]) => {
-        const pc = prev.columns.find(c => c.key === k);
-        const nc = ds.columns.find(c => c.key === k) || (pc && pc.sid && ds.columns.find(c => c.sid === pc.sid));
+        const nc = matchCol(prev.columns.find(c => c.key === k) || { key: k }, ds.columns);
         if (nc && dates.length) ds.excl[nc.key] = dates;
       });
     }
-    if (prev && prev.transforms && prev.transforms.length && ((ds.siteUuid && ds.siteUuid === prev.siteUuid) || ds.name === prev.name)) {
+    if (same && prev.transforms && prev.transforms.length) {
       ds.transforms = prev.transforms.filter(t => ds.columns.some(c => c.key === t.base) || DERIVED.includes(t.base));
     }
-    if (prev && prev.combos && prev.combos.length && ((ds.siteUuid && ds.siteUuid === prev.siteUuid) || ds.name === prev.name)) {
+    if (same && prev.combos && prev.combos.length) {
       ds.combos = prev.combos.map(cb => {
         const parts = cb.parts.map(k => {
-          const pc = prev.columns.find(c => c.key === k);
-          const nc = ds.columns.find(c => c.key === k) || (pc && pc.sid && ds.columns.find(c => c.sid === pc.sid));
+          const nc = matchCol(prev.columns.find(c => c.key === k) || { key: k }, ds.columns);
           return nc && nc.key;
         }).filter(Boolean);
         return parts.length ? { ...cb, parts } : null;
@@ -335,10 +350,13 @@
     state.fit = null;
     enrich();
     await saveDs();
+    const linked = linkModels();
+    if (linked) await Promise.all([saveModels(), saveActions()]);
     renderAll();
     switchTab('donnees');
     const excl = nExcl ? ' ' + t('{n} période(s) incomplète(s) exclue(s) des calculs (décochées dans le tableau).', { n: nExcl }) : '';
-    msg('import-msg', `${t('{n} périodes chargées ({from} → {to}).', { n: ds.rows.length, from: periodLabel(ds.rows[0].date), to: periodLabel(ds.rows.at(-1).date) })}${excl} ${note}`, note ? 'err' : 'ok');
+    const link = linked ? ' ' + t('{n} IPE enregistré(s) rattaché(s) à cette installation.', { n: linked }) : '';
+    msg('import-msg', `${t('{n} périodes chargées ({from} → {to}).', { n: ds.rows.length, from: periodLabel(ds.rows[0].date), to: periodLabel(ds.rows.at(-1).date) })}${excl}${link} ${note}`, note ? 'err' : 'ok');
   }
 
   // Erreurs de l'extraction (extract.js, background.js), en français : traduites à l'affichage
@@ -1216,8 +1234,9 @@
     const r = f.res;
     const model = {
       id: Date.now().toString(36), name: $('model-name').value.trim() || t('IPE sans nom'),
-      site: state.ds.name, siteUuid: state.ds.siteUuid || null,
+      site: state.ds.name, siteUuid: state.ds.siteUuid || null, installationUuid: state.ds.installationUuid || null,
       target: f.y, targetSid: colOf(f.y)?.sid || null, color: colorOf(f.y), unit: f.unit,
+      ...targetIds(colOf(f.y)),
       factors: r.factors, intercept: r.intercept, coefs: r.coefs, terms: r.terms, inv: r.inv, df: r.df, nonZero: f.nz, extra: r.extra,
       // Formes non linéaires figées dans l'IPE (le suivi n'en dépend plus) et plages de la référence
       transforms: Object.fromEntries(r.factors.filter(transformOf).map(k => { const t = transformOf(k); return [k, { base: t.base, kind: t.kind, s: t.s }]; })),
@@ -1262,13 +1281,56 @@
 
   // ---------- Rendu : Suivi ----------
   const activeModel = () => state.models.find(x => x.id === state.activeModelId);
-  // Retrouve la colonne d'un IPE même si le dashboard a changé de langue (identifiant d'usage)
-  function resolveKey(key, sid) {
-    if (state.ds.columns.some(c => c.key === key)) return key;
-    if (sid) { const c = state.ds.columns.find(x => x.sid === sid); if (c) return c.key; }
-    return null;
+  // Retrouve la colonne d'un IPE même si le dashboard a changé de langue (itemid de l'usage)
+  function resolveKey(key, sid, itemId = null) {
+    return matchCol({ key, sid, itemId }, state.ds.columns)?.key || null;
   }
-  const sameSite = m => state.ds && ((m.siteUuid && m.siteUuid === state.ds.siteUuid) || m.site === state.ds.name);
+  const sameSite = m => sameSource(m);
+  // Identifiants de l'usage suivi, communs au dashboard et au back-office (itemid ; -1 = total).
+  // Consommation combinée : itemid de chaque usage qui la compose.
+  function targetIds(col) {
+    if (!col) return { targetItemId: null, targetParts: null };
+    return {
+      targetItemId: col.itemId ?? null,
+      targetParts: col.combo ? col.parts.map(k => ({ key: k, itemId: colOf(k)?.itemId ?? null })) : null,
+    };
+  }
+
+  /**
+   * IPE enregistrés sans installation ni itemid (avant la v0.15) : complétés quand des données de leur site
+   * sont chargées depuis le dashboard. Un site pouvant avoir plusieurs installations aux usages de même nom,
+   * l'IPE n'est rattaché que si le modèle recalculé sur ces données redonne les coefficients enregistrés.
+   * Renvoie le nombre d'IPE rattachés.
+   */
+  function linkModels() {
+    const ds = state.ds;
+    if (!ds || !ds.installationUuid || !ds.siteUuid) return 0;
+    let n = 0;
+    state.models.forEach(m => {
+      if (m.installationUuid || m.siteUuid !== ds.siteUuid) return;
+      let ctx;
+      try { ctx = ipeContext(m); } catch { return; }
+      if (ctx.error || !refitMatches(m, ctx)) return;
+      m.installationUuid = ds.installationUuid;
+      Object.assign(m, targetIds(colOf(ctx.tk)));
+      state.actions.forEach(a => { if (a.modelId === m.id && !a.installationUuid && a.siteUuid === ds.siteUuid) a.installationUuid = ds.installationUuid; });
+      n++;
+    });
+    return n;
+  }
+  // Même nombre de périodes et mêmes coefficients (à 0,01 % près) que lors de l'enregistrement
+  function refitMatches(m, ctx) {
+    const excluded = new Set(m.excludedDates || []);
+    const idx = ctx.rows.map((r, i) => i).filter(i => {
+      const r = ctx.rows[i];
+      return r.date >= m.refFrom && r.date <= m.refTo && !r.excluded && !excluded.has(r.date) && isFinite(ctx.reel[i]) && ctx.fvAt(i);
+    });
+    if (!m.stats || idx.length !== m.stats.n) return false;
+    const X = Object.fromEntries(m.factors.map(f => [f, idx.map(i => ctx.fvAt(i)[f])]));
+    const res = Stats.ols(idx.map(i => ctx.reel[i]), X, m.intercept, m.extra || 0);
+    if (res.error || res.coefs.length !== m.coefs.length) return false;
+    return res.coefs.every((c, k) => Math.abs(c - m.coefs[k]) <= 1e-4 * Math.max(Math.abs(c), Math.abs(m.coefs[k])) + 1e-9);
+  }
 
   function renderModelsList() {
     const box = $('models-list');
@@ -1345,7 +1407,7 @@
    */
   function ipeContext(m) {
     if (!state.ds) return { error: t("Charge des données dans l'onglet 1.") };
-    const tk = resolveKey(m.target, m.targetSid);
+    const tk = resolveKey(m.target, m.targetSid, m.targetItemId);
     const tfs = m.transforms || {};
     const baseOf = f => (tfs[f] ? tfs[f].base : f);
     const missing = [tk ? null : m.target, ...m.factors.map(baseOf).filter(f => !resolveKey(f))].filter(Boolean);
@@ -1515,7 +1577,7 @@
   const STATUS = { planned: t('Prévue'), in_progress: t('En cours'), implemented: t('Réalisée'), verified: t('Vérifiée') };
   const IMPL_COLOR = '#E8A93A', IMPL_HATCH = 'rgba(232,169,58,0.45)';
   const activeAction = () => state.actions.find(a => a.id === state.activeActionId);
-  const actionOnSite = a => state.ds && ((a.siteUuid && a.siteUuid === state.ds.siteUuid) || a.site === state.ds.name);
+  const actionOnSite = a => sameSource(a);
   const modelOf = a => state.models.find(m => m.id === a.modelId) || null;
 
   function renderActionsList() {
@@ -1557,7 +1619,7 @@
     const ia = rb >= 0 && rb + 1 < n ? rb + 1 : n - 1;
     const act = {
       id: Date.now().toString(36), name: t('Nouvelle action'), status: 'planned', description: '',
-      site: state.ds.name, siteUuid: state.ds.siteUuid || null, granularity: state.ds.granularity, modelId: m ? m.id : null,
+      site: state.ds.name, siteUuid: state.ds.siteUuid || null, installationUuid: state.ds.installationUuid || null, granularity: state.ds.granularity, modelId: m ? m.id : null,
       implFrom: rows[ia].date, implTo: rows[ia].date, repFrom: rows[Math.min(n - 1, ia + 1)].date, repTo: null, repOpen: true,
       expected: null, capex: null, created: new Date().toISOString(),
     };

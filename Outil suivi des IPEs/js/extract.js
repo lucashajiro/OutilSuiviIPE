@@ -4,8 +4,34 @@
 // référence à des variables extérieures), car Chrome la sérialise pour l'injecter.
 async function extractSmartImpulseData() {
   const result = extractChart();
-  if (result.ds) result.ds.site = await fetchSiteInfo();
+  if (result.ds) {
+    result.ds.site = await fetchSiteInfo();
+    await addItemIds(result.ds);
+  }
   return result;
+
+  // Identifiant stable de chaque usage (itemid), le même que dans le back-office Smart Impulse.
+  // Les identifiants des séries du graphique ne sont que des positions et les noms suivent la langue :
+  // l'API d'agrégation du dashboard donne l'itemid, associé ici par nom (même langue que le graphique).
+  async function addItemIds(ds) {
+    if (!ds.installationUuid) return;
+    try {
+      const end = new Date(), start = new Date(end.getTime() - 40 * 86400000);
+      const q = `date_start=${encodeURIComponent(start.toISOString())}&date_end=${encodeURIComponent(end.toISOString())}`;
+      const r = await fetch(`/services/api/dashboard/aggregation/energy_per_month/${ds.installationUuid}?${q}`, { credentials: 'include' });
+      if (!r.ok) return;
+      const items = (await r.json()).filter(s => s && s.itemid != null && (s.type === 'stacked_element' || s.type === 'total'));
+      const used = new Set();
+      ds.columns.forEach(c => {
+        if (c.type !== 'conso') return;
+        const it = c.total ? items.find(s => s.type === 'total')
+          : items.find(s => s.type !== 'total' && !used.has(s) && `${s.label} (kWh)` === c.key);
+        if (!it) return;
+        used.add(it);
+        c.itemId = it.itemid;
+      });
+    } catch (e) { /* sans itemid, l'IPE reste utilisable dans l'application */ }
+  }
 
   // Informations du site (onglet « Site information » du dashboard), via l'API que la page utilise déjà
   async function fetchSiteInfo() {
@@ -72,11 +98,11 @@ async function extractSmartImpulseData() {
     const factor = isFactor(s);
     const key = factor ? rename(s.name) : `${s.name} (kWh)`;
     if (columns.some(c => c.key === key)) return;
-    // Couleur du dashboard ; identifiant d'usage indépendant de la langue (ex. "5" = CVC)
+    // Couleur du dashboard ; sid = identifiant de la série dans le graphique (sa position, pas un identifiant d'usage)
     let color = (s.itemStyle && typeof s.itemStyle.color === 'string' && s.itemStyle.color) || (s.lineStyle && s.lineStyle.color) || null;
     if (s.stack === 'total') color = '#8f8d96'; // gris du total, foncé pour rester lisible
     const sid = s.id != null ? String(s.id) : (factor ? key : null);
-    columns.push({ key, type: factor ? 'facteur' : 'conso', color, sid });
+    columns.push({ key, type: factor ? 'facteur' : 'conso', color, sid, ...(s.stack === 'total' ? { total: true } : {}) });
     s.data.forEach(pt => {
       const [t, v] = Array.isArray(pt) ? pt : (pt && pt.value) || [];
       if (t == null) return;
@@ -92,7 +118,9 @@ async function extractSmartImpulseData() {
   const m = document.body.innerText.match(/(\d{2})\/(\d{2})\/(\d{4})\D{1,12}(\d{2})\/(\d{2})\/(\d{4})/);
   if (m) coverage = { from: `${m[3]}-${m[2]}-${m[1]}`, to: `${m[6]}-${m[5]}-${m[4]}` };
 
-  const siteUuid = location.pathname.split('/').find(p => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p)) || null;
-  return { ds: { name: siteName, siteUuid, granularity, columns, rows, coverage, source: location.origin + location.pathname } };
+  // URL du dashboard : …/<uuid du site>/<uuid de l'installation> ; un site peut avoir plusieurs installations
+  const uuids = location.pathname.split('/').filter(p => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p));
+  const siteUuid = uuids[0] || null, installationUuid = uuids[1] || null;
+  return { ds: { name: siteName, siteUuid, installationUuid, granularity, columns, rows, coverage, source: location.origin + location.pathname } };
 }
 }
