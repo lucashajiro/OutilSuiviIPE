@@ -5,7 +5,7 @@
   const t = I18n.t, tk = I18n.tk, FR = I18n.lang === 'fr';
   I18n.translateDom(document.body);
   const $ = id => document.getElementById(id);
-  const DERIVED = ['Jours ouvrés', 'Jours non ouvrés', 'Jours de relance', "Heures d'ouverture", 'Jours calendaires'];
+  const DERIVED = IpeModel.DERIVED;
   const COLORS = ['#00B4B7', '#5731AC', '#FDAE61', '#B2DF8A', '#FB9A99', '#6BAED6', '#990033', '#8f8d96'];
   const HILITE = '#FDAE61', EXCL = '#c9d2d9', INCOMPLETE = '#eef1f4', IGNORED = '#e4e8eb';
   const SAVE = '#7BC622', OVER = '#DF5327', EXPECTED_LINE = '#5731AC';
@@ -74,22 +74,8 @@
       schedule: [0, 1, 2, 3, 4, 5, 6].map(d => (d >= 1 && d <= 5 ? { open: true, from: '08:00', to: '19:00' } : { open: false, from: '', to: '' })),
     };
   }
-  const toH = t => { const [h, m] = (t || '0:0').split(':').map(Number); return h + (m || 0) / 60; };
-  const slotHours = s => { if (!s.open || !s.from || !s.to) return 0; let h = toH(s.to) - toH(s.from); if (h <= 0) h += 24; return h; };
-
-  const holidayCache = {};
-  function holidayChecker(site) {
-    if (!site.holidays) return () => false;
-    if (typeof Holidays === 'undefined' || !site.country) return undefined; // repli : jours fériés français (stats.js)
-    const key = site.country;
-    let hd;
-    try { hd = new Holidays(key); } catch { return () => false; }
-    return iso => {
-      const y = iso.slice(0, 4), ck = key + y;
-      if (!holidayCache[ck]) holidayCache[ck] = new Set((hd.getHolidays(+y) || []).filter(h => h.type === 'public').map(h => h.date.slice(0, 10)));
-      return holidayCache[ck].has(iso);
-    };
-  }
+  // Horaires, jours fériés et facteurs non linéaires : js/ipe-model.js (communs avec la supervision du back-office)
+  const { slotHours, DAY_TYPES, tfVal } = IpeModel;
   const valueAt = (list, date) => { let v = null; (list || []).forEach(e => { if (e.startDate <= date) v = e.number; }); return v; };
   function unitAvailable(u, site = state.ds?.site) {
     if (!site) return u === 'kWh';
@@ -178,36 +164,16 @@
       if (!userKeys.has(k) && !ds.columns.some(c => c.key === k)) ds.columns.push({ key: k, type: k === 'Jours calendaires' ? 'ignore' : 'facteur', derived: true });
     });
     applyTransforms(ds);
-    const opts = {
-      open: ds.site.schedule.map(s => !!s.open),
-      hours: ds.site.schedule.map(slotHours),
-      isHoliday: holidayChecker(ds.site),
-    };
+    const opts = IpeModel.calendarOptions(ds.site);
     ds.rows.forEach(r => {
-      const c = Stats.calendarCounts(r.date, ds.granularity, opts);
-      const set = (k, v) => { if (!userKeys.has(k)) r.values[k] = v; };
-      set('Jours ouvrés', c.jo); set('Jours non ouvrés', c.jno); set('Jours de relance', c.rel); set("Heures d'ouverture", c.hours); set('Jours calendaires', c.total);
+      Object.entries(IpeModel.calendarValues(r.date, ds.granularity, opts)).forEach(([k, v]) => { if (!userKeys.has(k)) r.values[k] = v; });
     });
     applyTransforms(ds);
     ds.rows.sort((a, b) => a.date.localeCompare(b.date));
   }
 
   // Lignes utilisables pour un calcul : période complète, non exclue pour cette consommation, valeurs présentes
-  // ---------- Facteurs non linéaires ----------
-  // seuil : max(0, X − s) (modèle à point de changement, « 3P ») ; carre : X²
-  // jo, jno, rel : X les jours ouvrés, non ouvrés ou de relance, 0 les autres jours (données journalières :
-  // la réponse au climat d'un bâtiment occupé, inoccupé ou en relance après fermeture n'est pas la même)
-  const DAY_TYPES = {
-    jo: { col: 'Jours ouvrés', key: 'jours ouvrés', label: 'jour ouvré' },
-    jno: { col: 'Jours non ouvrés', key: 'jours non ouvrés', label: 'jour non ouvré' },
-    rel: { col: 'Jours de relance', key: 'jours de relance', label: 'jour de relance' },
-  };
-  function tfVal(t, x, sv = t.s, r = null) {
-    if (x == null || !isFinite(x)) return null;
-    const dt = DAY_TYPES[t.kind];
-    if (dt) { const ind = r ? r.values[dt.col] : null; return ind == null || !isFinite(ind) ? null : x * ind; }
-    return t.kind === 'seuil' ? Math.max(0, x - sv) : x * x;
-  }
+  // ---------- Facteurs non linéaires (calcul : tfVal, js/ipe-model.js) ----------
   const tfKey = (base, kind) => (DAY_TYPES[kind] ? `${base} (${DAY_TYPES[kind].key})` : kind === 'seuil' ? `${base} au-delà du seuil` : `${base}²`);
   // Nom affiché d'un facteur dérivé (identique à tfKey en français)
   const tfName = (base, kind) => (DAY_TYPES[kind] ? `${tk(base)} (${t(DAY_TYPES[kind].key)})` : kind === 'seuil' ? t('{base} au-delà du seuil', { base: tk(base) }) : `${tk(base)}²`);

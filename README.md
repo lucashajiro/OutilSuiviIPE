@@ -2,7 +2,7 @@
 
 Extension Chrome pour **construire et suivre des Indicateurs de Performance Énergétique (IPE)** à partir des données du dashboard Smart Impulse ou d'un fichier CSV : corrélations, modèle de régression (situation énergétique de référence, SER), puis suivi réel vs attendu et calcul des économies.
 
-Version actuelle : **0.15.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
+Version actuelle : **0.16.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
 
 ## Installation
 
@@ -67,19 +67,30 @@ Date;Chauffage;Éclairage;DJU chauffage
 
 Unités disponibles : kWh, kWh/m², €, €/m², kgCO₂e, kgCO₂e/m².
 
+## Suivi des IPE dans la supervision du back-office
+
+Sur les pages `admin.smart-impulse.com/monitoring/breakdown_supervision/run/…`, l'extension ajoute une section **Suivi des IPE** au panneau « Historique & KPIs » du script de supervision (Tampermonkey, v1.4 ou plus, qui fournit l'emplacement `#edith-ipe-slot`). Sans ce script, rien n'est affiché.
+
+- IPE affichés : ceux enregistrés pour l'installation de la page (`installationUuid`, voir v0.15). L'IPE de l'usage choisi dans le panneau s'affiche ; les autres sont accessibles par leurs boutons.
+- Pour chaque IPE : réel, attendu, écart et incertitude à 95 % sur la dernière période, les 4 dernières semaines ou 3 derniers mois, les 52 dernières semaines ou 12 derniers mois, et depuis la fin de la référence ; graphique réel vs attendu avec intervalle de prédiction à 95 % et écart cumulé depuis la référence.
+- Données : consommations, DJU (base 18 °C, source météo du dashboard) et température extérieure moyenne lues par les API du back-office ; jours ouvrés, non ouvrés, de relance et heures d'ouverture recalculés avec les horaires et le pays enregistrés dans l'IPE. Calcul identique à l'onglet Suivi (`stats.js`, `savings.js`, `ipe-model.js`).
+- Limites : IPE hebdomadaires et mensuels, en kWh ou kWh/m² ; les facteurs importés d'un CSV (production, occupation…) ne sont pas disponibles dans le back-office.
+
 ## Structure du code
 
 Tout le code est dans [`Outil suivi des IPEs/`](Outil%20suivi%20des%20IPEs/). C'est du JavaScript sans étape de build ni dépendance npm.
 
 | Fichier | Contenu |
 |---|---|
-| `manifest.json` | Manifeste Chrome (MV3) : nom, version, permissions (`storage`, `activeTab`, `scripting`, accès à GitHub pour la mise à jour) |
+| `manifest.json` | Manifeste Chrome (MV3) : nom, version, permissions (`storage`, `activeTab`, `scripting`, accès à GitHub pour la mise à jour), script de contenu de la supervision du back-office |
 | `background.js` | Service worker. Au clic sur l'icône, injecte l'extracteur sur le dashboard puis ouvre `app.html` |
 | `js/extract.js` | Lecture des séries du graphique ECharts du dashboard (exécutée dans la page), des identifiants du site, de l'installation et des usages (itemid) |
 | `app.html`, `css/app.css` | Interface |
 | `js/app.js` | Logique de l'interface (import, onglets, graphiques, stockage) |
 | `js/stats.js` | Moteur de calcul : régressions, corrélations, statistiques, jours ouvrés |
 | `js/savings.js` | Calcul des économies : réel vs attendu, incertitude, périodes d'une action (référence, travaux, suivi), prévu vs mesuré |
+| `js/ipe-model.js` | Calcul des facteurs d'un IPE, commun à l'application et à la supervision : horaires, jours fériés, facteurs non linéaires |
+| `js/supervision.js` | Script de contenu de la supervision du back-office : section « Suivi des IPE » du panneau de supervision |
 | `js/i18n.js`, `js/i18n-en.js`, `js/i18n-en-app.js` | Langue de l'interface : moteur de traduction (le texte français sert de clé) et traductions anglaises |
 | `js/sample.js` | Jeu de données d'exemple |
 | `js/update.js` | Bouton « Mettre à jour » : téléchargement depuis GitHub et écriture dans le dossier de l'extension |

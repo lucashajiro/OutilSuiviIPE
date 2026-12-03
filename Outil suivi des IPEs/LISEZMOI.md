@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.15.0)
+# IPE Builder – extension Chrome (prototype v0.16.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -163,3 +163,12 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 - **Usages** : chaque consommation garde l'identifiant de l'usage (itemid, -1 pour le total), le même dans le dashboard et le back-office et indépendant de la langue. Les identifiants des séries du graphique du dashboard ne sont que leur position, et les noms suivent la langue de l'utilisateur (« Bungalow HVAC » sur le dashboard, « Base vie : CVC » dans le back-office).
 - Un IPE enregistré garde l'installation (`installationUuid`), l'usage suivi (`targetItemId`) et, pour une consommation combinée, les usages qui la composent (`targetParts`).
 - **IPE existants** : ils sont complétés automatiquement au prochain chargement de données de leur site depuis le dashboard, si le modèle recalculé sur ces données redonne les mêmes coefficients (même nombre de périodes, coefficients à 0,01 % près). Cette vérification évite de rattacher un IPE à la mauvaise installation d'un site. Un message indique le nombre d'IPE rattachés. Un IPE dont les données de référence ont changé depuis (données recalculées, horaires du site modifiés) n'est pas rattaché : il reste utilisable dans l'application.
+
+## Nouveautés v0.16
+
+- **Suivi des IPE dans la supervision du back-office** : sur les pages de supervision (`admin.smart-impulse.com/monitoring/breakdown_supervision/run/…`), une section « Suivi des IPE » s'ajoute au panneau « Historique & KPIs » du script de supervision Tampermonkey (v1.4 ou plus). Elle montre les IPE enregistrés pour l'installation affichée et suit l'usage choisi dans le panneau.
+- Pour chaque IPE : réel, attendu, écart (kWh et %), incertitude à 95 % et verdict (surconsommation, économie ou dans l'incertitude) sur la dernière période, les 4 dernières semaines (3 derniers mois), les 52 dernières semaines (12 derniers mois) et depuis la fin de la référence. Graphique : réel (en rouge ou vert hors de l'intervalle de prédiction à 95 %, en turquoise sur la référence), attendu, intervalle de prédiction, écart cumulé depuis la référence.
+- Les données viennent des API du back-office : consommations par usage (itemid), DJU (base 18 °C) et température extérieure moyenne, source météo du dashboard. Les jours ouvrés, non ouvrés, de relance et les heures d'ouverture sont recalculés avec les horaires et le pays enregistrés dans l'IPE.
+- Le calcul des facteurs (horaires, jours fériés, seuil, carré, type de jour) est dans `js/ipe-model.js`, commun à l'application et à la supervision : l'attendu est le même que dans l'onglet Suivi.
+- Non suivis dans la supervision : IPE journaliers, IPE en € ou kgCO₂e, IPE dont un facteur vient d'un CSV. La section l'indique.
+- Le premier rechargement de l'extension après la mise à jour peut demander d'autoriser l'accès à `admin.smart-impulse.com`.
