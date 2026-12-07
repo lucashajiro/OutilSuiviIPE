@@ -288,7 +288,7 @@
     };
   }
 
-  async function loadDataset(ds, note = '') {
+  async function loadDataset(ds, note = '', info = '', keepTab = false) {
     if (!ds.granularity) ds.granularity = guessGranularity(ds.rows.map(r => r.date));
     if (!ds.site) ds.site = defaultSite();
     else ds.site = { ...defaultSite(), ...Object.fromEntries(Object.entries(ds.site).filter(([, v]) => v != null)) };
@@ -333,10 +333,10 @@
     await Promise.all([saveModels(), linked ? saveActions() : null]);
     state.best = null; $('best-card').classList.add('hidden');   // combinaisons testées sur les données précédentes
     renderAll();
-    switchTab('donnees');
+    if (!keepTab) switchTab('donnees');
     const excl = nExcl ? ' ' + t('{n} période(s) incomplète(s) exclue(s) des calculs (décochées dans le tableau).', { n: nExcl }) : '';
     const link = linked ? ' ' + t('{n} IPE enregistré(s) rattaché(s) à cette installation.', { n: linked }) : '';
-    msg('import-msg', `${t('{n} périodes chargées ({from} → {to}).', { n: ds.rows.length, from: periodLabel(ds.rows[0].date), to: periodLabel(ds.rows.at(-1).date) })}${excl}${link} ${note}`, note ? 'err' : 'ok');
+    msg('import-msg', `${t('{n} périodes chargées ({from} → {to}).', { n: ds.rows.length, from: periodLabel(ds.rows[0].date), to: periodLabel(ds.rows.at(-1).date) })}${excl}${link}${info ? ' ' + info : ''} ${note}`, note ? 'err' : 'ok');
   }
 
   // Erreurs de l'extraction (extract.js, background.js), en français : traduites à l'affichage
@@ -351,8 +351,39 @@
     await store.set('pendingImport', null);
     if (Date.now() - (p.at || 0) > 5 * 60 * 1000) return; // import ancien : ignoré
     if (p.error) { switchTab('donnees'); msg('import-msg', importError(p.error), 'err'); return; }
+    // Import par l'API (dashboard ou supervision) : énergie au pas mensuel, hebdomadaire et journalier
+    if (p.datasets) {
+      const grans = ['mois', 'semaine', 'jour'].filter(g => p.datasets[g] && p.datasets[g].rows.length);
+      if (!grans.length) { msg('import-msg', t("Aucune donnée d'énergie pour cette installation."), 'err'); return; }
+      const m = p.focus && p.focus.modelId ? state.models.find(x => x.id === p.focus.modelId) : null;
+      const want = (m && m.granularity) || p.preferred || (state.ds && state.ds.granularity);
+      const g = grans.includes(want) ? want : grans.includes('mois') ? 'mois' : grans[0];
+      await store.set('dsAlt', p.datasets);
+      const ds = structuredClone(p.datasets[g]);
+      const note = grans.length > 1 ? t("Pas de temps disponibles : {g}. Change le pas de temps pour passer de l'un à l'autre.",{ g: grans.map(granName).join(', ') }) : '';
+      await loadDataset(ds, ds.site ? '' : t('(Informations du site non récupérées : valeurs par défaut.)'), note);
+      if (p.focus && p.focus.tab === 'suivi') {
+        const mm = m && sameSource(m) ? m : filteredModels().find(x => x.granularity === g);
+        if (mm) { state.activeModelId = mm.id; await saveModels(); }
+        $('suivi-from').value = ''; state.suiviZoom = null;
+        switchTab('suivi'); renderSuivi(true);
+      }
+      return;
+    }
     if (!p.ds.rows.length) { msg('import-msg', t('Le graphique du dashboard ne contient aucune donnée.'), 'err'); return; }
     await loadDataset(p.ds, p.ds.site ? '' : t('(Informations du site non récupérées : valeurs par défaut.)'));
+  }
+  // Pas de temps changé : données déjà importées à ce pas pour la même installation, sinon simple changement d'étiquette
+  async function changeGranularity(g) {
+    const alt = await store.get('dsAlt');
+    const ds = alt && alt[g] && alt[g].rows.length && sameSource(alt[g]) ? structuredClone(alt[g]) : null;
+    if (ds) {
+      ds.name = state.ds.name;
+      ds.site = state.ds.site;     // informations du site modifiées dans l'application conservées
+      await loadDataset(ds, '', '', true);
+      return;
+    }
+    state.ds.granularity = g; enrich(); await saveDs(); renderAll();
   }
 
   // ---------- Unité ----------
@@ -2057,7 +2088,7 @@
       catch (err) { msg('import-msg', err.message, 'err'); }
     });
     $('ds-name').addEventListener('change', async () => { if (state.ds) { state.ds.name = $('ds-name').value; await saveDs(); renderDataTab(); } });
-    $('ds-gran').addEventListener('change', async () => { if (state.ds) { state.ds.granularity = $('ds-gran').value; enrich(); await saveDs(); renderAll(); } });
+    $('ds-gran').addEventListener('change', async () => { if (state.ds) await changeGranularity($('ds-gran').value); });
     $('unit').addEventListener('change', async () => { if (state.ds) { state.ds.unit = $('unit').value; await saveDs(); renderAll(false); if (state.fit) fitModel(); } });
     $('site-country').addEventListener('change', async () => { state.ds.site.country = $('site-country').value; await siteChanged(); });
     $('site-holidays').addEventListener('change', async () => { state.ds.site.holidays = $('site-holidays').checked; await siteChanged(); });

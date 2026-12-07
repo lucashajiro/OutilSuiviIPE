@@ -2,7 +2,7 @@
 
 Extension Chrome pour **construire et suivre des Indicateurs de Performance Énergétique (IPE)** à partir des données du dashboard Smart Impulse ou d'un fichier CSV : corrélations, modèle de régression (situation énergétique de référence, SER), puis suivi réel vs attendu et calcul des économies.
 
-Version actuelle : **0.19.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
+Version actuelle : **0.20.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
 
 ## Installation
 
@@ -83,8 +83,9 @@ Tout le code est dans [`Outil suivi des IPEs/`](Outil%20suivi%20des%20IPEs/). C'
 | Fichier | Contenu |
 |---|---|
 | `manifest.json` | Manifeste Chrome (MV3) : nom, version, permissions (`storage`, `activeTab`, `scripting`, accès à GitHub pour la mise à jour), script de contenu de la supervision du back-office |
-| `background.js` | Service worker. Au clic sur l'icône, injecte l'extracteur sur le dashboard puis ouvre `app.html` |
-| `js/extract.js` | Lecture des séries du graphique ECharts du dashboard (exécutée dans la page), des identifiants du site, de l'installation et des usages (itemid) |
+| `background.js` | Service worker. Au clic sur l'icône (dashboard ou supervision du back-office) ou sur le lien « Suivi des IPE » de la supervision, récupère les données de l'installation puis ouvre `app.html` |
+| `js/fetch-installation.js` | Récupération par l'API Smart Impulse (exécutée dans la page) de l'énergie par usage (itemid) au pas mensuel, hebdomadaire et journalier, des DJU, de la température et des informations du site |
+| `js/extract.js` | Lecture des séries du graphique ECharts du dashboard, utilisée seulement si l'API ne répond pas |
 | `app.html`, `css/app.css` | Interface |
 | `js/app.js` | Logique de l'interface (import, onglets, graphiques, stockage) |
 | `js/stats.js` | Moteur de calcul : régressions, corrélations, statistiques, jours ouvrés |
@@ -99,7 +100,7 @@ Tout le code est dans [`Outil suivi des IPEs/`](Outil%20suivi%20des%20IPEs/). C'
 
 ## Limites connues
 
-- L'extraction dépend de la structure du graphique ECharts du dashboard. Si celle-ci change, l'extension affiche une erreur et `js/extract.js` doit être adapté.
+- L'import dépend des API du dashboard (`/services/api/…`) et du back-office (`/api/…`) : si elles changent, `js/fetch-installation.js` doit être adapté. La lecture du graphique (`js/extract.js`) ne sert plus qu'en secours.
 - Jours fériés : niveau national uniquement. Les fêtes locales ne sont pas prises en compte.
 
 ## Documentation détaillée

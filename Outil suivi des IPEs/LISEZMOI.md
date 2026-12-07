@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.19.0)
+# IPE Builder – extension Chrome (prototype v0.20.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -186,3 +186,12 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 ## Nouveautés v0.19
 
 - **Onglet Suivi : graphique « Réel, attendu et intervalle de prédiction »**, le même que dans la supervision du back-office. Il couvre la référence et la période de suivi choisie, et suit les changements de période. Bande violette : intervalle de prédiction à 95 % de chaque période. Barres du réel : turquoise sur la référence, rouge au-dessus de l'intervalle, vert en dessous, gris dans l'intervalle. Survol : attendu ± incertitude et écart en %. Le graphique « Consommation réelle vs attendue » (période de suivi glissable, écart cumulé) est conservé au-dessus.
+
+## Nouveautés v0.20
+
+- **Import depuis n'importe quelle page du dashboard** : le bouton de l'extension ne lit plus le graphique affiché. Sur toute page d'un site (puissance, énergie, profils…), il récupère par l'API du dashboard l'énergie par usage au **pas mensuel, hebdomadaire et journalier** de l'installation, avec les DJU (chauffage et climatisation), la température extérieure moyenne et les informations du site. Le pas de la page est chargé s'il s'agit d'une page d'énergie, sinon le dernier pas utilisé ou le mois. La liste « Pas de temps » de l'onglet Données passe d'un pas à l'autre sans réimporter (exclusions, formes non linéaires et consommations combinées conservées). Les périodes avant le début des mesures et la période en cours sont exclues. Si l'API ne répond pas, l'extension lit le graphique affiché, comme avant.
+- **Import depuis la supervision du back-office** : sur une page `…/breakdown_supervision/run/…`, le bouton de l'extension importe de la même façon l'installation affichée (pas hebdomadaire par défaut).
+- **Lien vers IPE Builder dans la supervision** : le titre « Suivi des IPE ↗ » importe l'installation et ouvre l'onglet Suivi sur l'IPE affiché, à son pas de temps.
+- **Langue de la supervision** : la section « Suivi des IPE » suit la langue du back-office (« Changer la langue » : français ou anglais), y compris les noms de mois, les nombres et les facteurs.
+- Nouvelles autorisations : accès à `dashboard.smart-impulse.com` et `admin.smart-impulse.com`, stockage illimité (données journalières). Chrome peut demander de les accepter au rechargement de l'extension.
+- Script Tampermonkey « Supervision - Historique & KPIs » v1.5 (fichier séparé) : langue du back-office, et graphique de puissance au pas de 10 min sur la dernière semaine, les 2 ou les 4 dernières semaines selon le choix « Comparer » (4 semaines chargées une fois : changer de choix ne refait aucune requête).

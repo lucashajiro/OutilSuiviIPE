@@ -17,6 +17,46 @@ const IpeSupervision = (() => {
   };
   const N_SHOW = { semaine: 53, mois: 25 };                       // périodes affichées sur le graphique
   const MONTHS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // Langue du back-office (« Changer la langue » : <html lang="fr"> ou "en-gb")
+  const EN = () => typeof document !== 'undefined' && /^en/i.test(document.documentElement.lang || '');
+  const TR = {
+    'Semaine du {d}': 'Week of {d}', 'n/d': 'n/a',
+    'IPE au pas {g} : seuls les IPE hebdomadaires et mensuels sont suivis ici.': '{g} EnPI: only weekly and monthly EnPIs are monitored here.',
+    'journalier': 'Daily', 'mensuel': 'monthly', 'hebdomadaire': 'weekly',
+    'IPE exprimé en € ou en kgCO₂e : seuls les IPE en kWh et kWh/m² sont suivis ici.': 'EnPI in € or kgCO₂e: only EnPIs in kWh and kWh/m² are monitored here.',
+    'IPE en kWh/m² sans surface enregistrée.': 'EnPI in kWh/m² without a saved surface area.',
+    "Usage suivi non identifié (itemid) : recharger les données de l'IPE depuis le dashboard, puis l'enregistrer de nouveau.": 'Monitored end-use not identified (itemid): reload the EnPI data from the dashboard, then save it again.',
+    'Facteur(s) absent(s) du back-office : {f}.': 'Factor(s) not available in the back-office: {f}.',
+    'IPE incomplet (enregistré avec une ancienne version) : le réenregistrer.': 'Incomplete EnPI (saved with an older version): save it again.',
+    'Suivi des IPE': 'EnPI monitoring', 'Ouvrir dans IPE Builder': 'Open in IPE Builder', "Ouverture d'IPE Builder…": 'Opening IPE Builder…',
+    'Aucun IPE enregistré pour cette installation dans IPE Builder.': 'No EnPI saved for this installation in IPE Builder.',
+    ' {n} IPE de ce site ne sont pas encore rattachés à une installation : charger leurs données depuis le dashboard dans IPE Builder pour les rattacher.': ' {n} EnPI(s) of this site are not linked to an installation yet: load their data from the dashboard into IPE Builder to link them.',
+    '{n} IPE sur cette installation · IPE Builder': '{n} EnPI(s) on this installation · IPE Builder',
+    'Aucun IPE sur « {c} ».': 'No EnPI on “{c}”.', 'Chargement…': 'Loading…',
+    'Impossible de charger les données : {e}': 'Unable to load the data: {e}',
+    'Pas {g} · référence {ref} · R² {r2} · CV(RMSE) {cv} · {n} périodes': '{G} step · baseline {ref} · R² {r2} · CV(RMSE) {cv} · {n} periods',
+    'DJU base {t} °C': 'degree days base {t} °C',
+    'Dernier mois': 'Last month', '3 derniers mois': 'Last 3 months', '12 derniers mois': 'Last 12 months',
+    'Dernière semaine': 'Last week', '4 dernières semaines': 'Last 4 weeks', '52 dernières semaines': 'Last 52 weeks',
+    'Depuis la fin de la référence': 'Since the end of the baseline',
+    'Surconsommation': 'Overconsumption', 'Économie': 'Savings', "Dans l'incertitude": 'Within uncertainty',
+    ' · recoupe la référence': ' · overlaps the baseline',
+    '{n} période(s) hors domaine du modèle non comptée(s)': '{n} period(s) outside the model domain not counted',
+    'Période': 'Period', 'Réel': 'Actual', 'Attendu': 'Expected', 'Écart réel − attendu': 'Deviation actual − expected', 'Incertitude 95 %': '95 % uncertainty',
+    '{n} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence.': '{n} period(s) with a factor outside the baseline range: extrapolation, interpret with caution.',
+    '{n} période(s) sans valeur attendue (facteur manquant ou hors domaine du modèle).': '{n} period(s) without an expected value (missing factor or outside the model domain).',
+    'Écart significatif quand il dépasse 2 erreurs types de la consommation attendue (IPMVP). Barres en clair : période incomplète. Bande : intervalle de prédiction à 95 % de chaque période.': 'A deviation is significant when it exceeds 2 standard errors of the expected consumption (IPMVP). Light bars: incomplete period. Band: 95 % prediction interval of each period.',
+    'Réel · référence': 'Actual · baseline', 'Réel · référence (exclu)': 'Actual · baseline (excluded)', "Réel · dans l'intervalle": 'Actual · within the interval',
+    "Réel · au-dessus de l'intervalle": 'Actual · above the interval', "Réel · en dessous de l'intervalle": 'Actual · below the interval',
+    'Intervalle de prédiction 95 %': '95 % prediction interval', 'Attendu (IPE)': 'Expected (EnPI)',
+    ' (référence)': ' (baseline)', ' (incomplète)': ' (incomplete)', 'Attendu : {v}': 'Expected: {v}', 'Réel : {v}': 'Actual: {v}',
+    // Facteurs (clés enregistrées en français dans les IPE)
+    'DJU chauffage': 'HDD', 'DJU climatisation': 'CDD', 'Température moyenne extérieure': 'Average outdoor temperature',
+    'Jours ouvrés': 'Working days', 'Jours non ouvrés': 'Non-working days', 'Jours de relance': 'Restart days', "Heures d'ouverture": 'Opening hours', 'Jours calendaires': 'Calendar days',
+    'jour ouvré': 'working day', 'jour non ouvré': 'non-working day', 'jour de relance': 'restart day',
+  };
+  const T = (fr, v = {}) => ((EN() && TR[fr]) || fr).replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? `{${k}}`));
   const UNIT_LABEL = { kWh: 'kWh', kWh_m2: 'kWh/m²' };
   const DEFAULT_SCHEDULE = [0, 1, 2, 3, 4, 5, 6].map(d => (d >= 1 && d <= 5 ? { open: true, from: '08:00', to: '19:00' } : { open: false, from: '', to: '' }));
 
@@ -30,14 +70,14 @@ const IpeSupervision = (() => {
   const weekday = n => (n + 3) % 7;                                  // lundi = 0
   const fmtDay = n => { const [, m, d] = ymdFromDay(n); return `${pad2(d)}/${pad2(m)}`; };
   const fmtDayY = n => { const [y, m, d] = ymdFromDay(n); return `${pad2(d)}/${pad2(m)}/${y}`; };
-  const monthLabel = n => { const [y, m] = ymdFromDay(n); return `${MONTHS_FR[m - 1]} ${String(y).slice(2)}`; };
+  const monthLabel = n => { const [y, m] = ymdFromDay(n); return `${(EN() ? MONTHS_EN : MONTHS_FR)[m - 1]} ${String(y).slice(2)}`; };
   const periodLabel = (n, gran) => (gran === 'mois' ? monthLabel(n) : fmtDay(n));
-  const periodTitle = (n, gran) => (gran === 'mois' ? monthLabel(n) : `Semaine du ${fmtDayY(n)}`);
+  const periodTitle = (n, gran) => (gran === 'mois' ? monthLabel(n) : T('Semaine du {d}', { d: fmtDayY(n) }));
   const addMonths = (n, k) => { const [y, m] = ymdFromDay(n); const t = y * 12 + m - 1 + k; return dayFromYMD(Math.floor(t / 12), t % 12 + 1, 1); };
   const nextPeriod = (n, gran) => (gran === 'mois' ? addMonths(n, 1) : n + 7);
-  const frNum = (x, d) => x.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const frNum = (x, d) => x.toLocaleString(EN() ? 'en-GB' : 'fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
   function fmtVal(v, unit, signed = false) {
-    if (v == null || !isFinite(v)) return 'n/d';
+    if (v == null || !isFinite(v)) return T('n/d');
     const sg = signed && v > 0 ? '+' : '';
     if (unit !== 'kWh') return sg + frNum(v, Math.abs(v) >= 100 ? 1 : 2) + ' ' + UNIT_LABEL[unit];
     const a = Math.abs(v);
@@ -45,7 +85,7 @@ const IpeSupervision = (() => {
     if (a >= 1e3) return sg + frNum(v / 1e3, a >= 1e4 ? 1 : 2) + ' MWh';
     return sg + frNum(v, a >= 100 ? 0 : 1) + ' kWh';
   }
-  const fmtPct = (v, signed = true) => (v == null || !isFinite(v) ? 'n/d' : (signed && v > 0 ? '+' : '') + frNum(v * 100, 1) + ' %');
+  const fmtPct = (v, signed = true) => (v == null || !isFinite(v) ? T('n/d') : (signed && v > 0 ? '+' : '') + frNum(v * 100, 1) + ' %');
 
   // Jour local (fuseau de l'installation) d'un horodatage UTC
   function makeLocalizer(tz) {
@@ -99,18 +139,18 @@ const IpeSupervision = (() => {
   // ---------- Application d'un IPE aux données ----------
   // Renvoie { error } si l'IPE ne peut pas être suivi ici, sinon les périodes avec réel, attendu et intervalle.
   function evaluate(m, D, inst, now) {
-    if (m.granularity !== 'semaine' && m.granularity !== 'mois') return { error: `IPE au pas ${m.granularity === 'jour' ? 'journalier' : m.granularity} : seuls les IPE hebdomadaires et mensuels sont suivis ici.` };
+    if (m.granularity !== 'semaine' && m.granularity !== 'mois') return { error: T('IPE au pas {g} : seuls les IPE hebdomadaires et mensuels sont suivis ici.', { g: m.granularity === 'jour' ? T('journalier') : m.granularity }) };
     const unit = m.unit || 'kWh';
-    if (!UNIT_LABEL[unit]) return { error: 'IPE exprimé en € ou en kgCO₂e : seuls les IPE en kWh et kWh/m² sont suivis ici.' };
+    if (!UNIT_LABEL[unit]) return { error: T('IPE exprimé en € ou en kgCO₂e : seuls les IPE en kWh et kWh/m² sont suivis ici.') };
     const surface = m.site_params && m.site_params.surface;
-    if (unit === 'kWh_m2' && !(surface > 0)) return { error: 'IPE en kWh/m² sans surface enregistrée.' };
+    if (unit === 'kWh_m2' && !(surface > 0)) return { error: T('IPE en kWh/m² sans surface enregistrée.') };
     const ids = m.targetParts ? m.targetParts.map(p => p.itemId) : [m.targetItemId];
-    if (ids.some(id => id == null)) return { error: "Usage suivi non identifié (itemid) : recharger les données de l'IPE depuis le dashboard, puis l'enregistrer de nouveau." };
+    if (ids.some(id => id == null)) return { error: T("Usage suivi non identifié (itemid) : recharger les données de l'IPE depuis le dashboard, puis l'enregistrer de nouveau.") };
     const tfs = m.transforms || {};
     const baseOf = f => (tfs[f] ? tfs[f].base : f);
     const missing = [...new Set([...m.factors.map(baseOf), m.nonZero ? baseOf(m.nonZero) : null].filter(k => k && !supported(k)))];
-    if (missing.length) return { error: `Facteur(s) absent(s) du back-office : ${missing.join(', ')}.` };
-    if (!m.inv || !m.stats) return { error: 'IPE incomplet (enregistré avec une ancienne version) : le réenregistrer.' };
+    if (missing.length) return { error: T('Facteur(s) absent(s) du back-office : {f}.', { f: missing.map(k => T(k)).join(', ') }) };
+    if (!m.inv || !m.stats) return { error: T('IPE incomplet (enregistré avec une ancienne version) : le réenregistrer.') };
 
     const gran = m.granularity;
     const site = { country: 'FR', holidays: true, ...(m.site_params || {}) };
@@ -163,10 +203,25 @@ const IpeSupervision = (() => {
   const forInstallation = uuid => state.models.filter(m => m.installationUuid === uuid);
   const targets = (m, id) => id != null && (m.targetItemId === id || (m.targetParts || []).some(p => p.itemId === id));
 
+  // Titre de la section : lien vers IPE Builder (import de l'installation, onglet Suivi sur l'IPE affiché)
   function h4(title, sub) {
     return `<div style="display:flex;align-items:baseline;gap:8px;margin:26px 0 8px;padding-left:10px;border-left:3px solid ${C.brand};font-family:${FONT}">
-      <span style="font-size:16px;font-weight:500;color:#2f2a35;letter-spacing:.1px">${esc(title)}</span>
+      <a href="#" class="edith-ipe-open" title="${esc(T('Ouvrir dans IPE Builder'))}" style="font-size:16px;font-weight:500;color:#2f2a35;letter-spacing:.1px;text-decoration:none;border-bottom:1px dashed ${C.brand}">${esc(title)} <span style="color:${C.brand};font-size:14px">↗</span></a>
       <span style="font-size:13px;color:${C.muted}">${esc(sub)}</span></div>`;
+  }
+  function bindOpen(slot, m) {
+    const a = slot.querySelector('.edith-ipe-open');
+    if (!a) return;
+    a.onclick = ev => {
+      ev.preventDefault();
+      if (!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage)) return;
+      const sub = a.nextElementSibling, old = sub ? sub.textContent : '';
+      if (sub) sub.textContent = T("Ouverture d'IPE Builder…");
+      chrome.runtime.sendMessage({ type: 'openIpe', modelId: m ? m.id : null, granularity: m ? m.granularity : null }, () => {
+        void chrome.runtime.lastError;
+        if (sub) sub.textContent = old;
+      });
+    };
   }
   const note = (text, color = C.muted) => `<div style="font-size:12.5px;color:${color};padding:4px 0 4px 13px;line-height:1.5">${text}</div>`;
 
@@ -174,9 +229,9 @@ const IpeSupervision = (() => {
   function formula(m) {
     const tfs = m.transforms || {};
     const lab = f => {
-      const t = tfs[f]; if (!t) return f;
+      const t = tfs[f]; if (!t) return T(f);
       const dt = IpeModel.DAY_TYPES[t.kind];
-      return dt ? `${t.base} × [${dt.label}]` : t.kind === 'seuil' ? `max(0, ${t.base} − ${frNum(t.s, 1)})` : `${t.base}²`;
+      return dt ? `${T(t.base)} × [${T(dt.label)}]` : t.kind === 'seuil' ? `max(0, ${T(t.base)} − ${frNum(t.s, 1)})` : `${T(t.base)}²`;
     };
     // Mêmes arrondis que l'application (smartFmt)
     const num = v => { const a = Math.abs(v); return frNum(v, a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 7); };
@@ -198,8 +253,9 @@ const IpeSupervision = (() => {
 
     if (!list.length) {
       const sameSite = ctx.siteUuid ? state.models.filter(m => !m.installationUuid && m.siteUuid === ctx.siteUuid).length : 0;
-      slot.innerHTML = h4('Suivi des IPE', 'IPE Builder') + note('Aucun IPE enregistré pour cette installation dans IPE Builder.' +
-        (sameSite ? ` ${sameSite} IPE de ce site ne sont pas encore rattachés à une installation : charger leurs données depuis le dashboard dans IPE Builder pour les rattacher.` : ''));
+      slot.innerHTML = h4(T('Suivi des IPE'), 'IPE Builder') + note(T('Aucun IPE enregistré pour cette installation dans IPE Builder.') +
+        (sameSite ? T(' {n} IPE de ce site ne sont pas encore rattachés à une installation : charger leurs données depuis le dashboard dans IPE Builder pour les rattacher.', { n: sameSite }) : ''));
+      bindOpen(slot, null);
       return;
     }
     // IPE affiché : celui choisi, sinon le premier qui suit l'usage sélectionné, sinon le premier
@@ -211,11 +267,12 @@ const IpeSupervision = (() => {
       const on = x.id === m.id, col = x.color || C.brand;
       return `<button type="button" data-ipe="${esc(x.id)}" title="${esc(x.target)} = ${esc(formula(x))}" style="border:1px solid ${col};background:${on ? col : '#fff'};color:${on ? '#fff' : C.text};border-radius:14px;padding:3px 11px;font-size:12px;cursor:pointer;font-family:${FONT}">${esc(x.name)}</button>`;
     }).join('');
-    const sub = `${list.length} IPE sur cette installation · IPE Builder`;
-    const head = h4('Suivi des IPE', sub) + `<div class="edith-ipe-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px 13px">${pills}</div>`;
+    const sub = T('{n} IPE sur cette installation · IPE Builder', { n: list.length });
+    const head = h4(T('Suivi des IPE'), sub) + `<div class="edith-ipe-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px 13px">${pills}</div>`;
     const catHint = ctx.catId != null && !list.some(x => targets(x, ctx.catId)) && ctx.catLabel
-      ? note(`Aucun IPE sur « ${esc(ctx.catLabel)} ».`) : '';
-    slot.innerHTML = head + catHint + `<div class="edith-ipe-body">${note('Chargement…')}</div>`;
+      ? note(esc(T('Aucun IPE sur « {c} ».', { c: ctx.catLabel }))) : '';
+    slot.innerHTML = head + catHint + `<div class="edith-ipe-body">${note(T('Chargement…'))}</div>`;
+    bindOpen(slot, m);
     slot.querySelectorAll('[data-ipe]').forEach(b => { b.onclick = () => { state.ipeId = b.dataset.ipe; render(); }; });
     const body = slot.querySelector('.edith-ipe-body');
 
@@ -227,7 +284,7 @@ const IpeSupervision = (() => {
       drawChart(body.querySelector('canvas'), m, res);
     } catch (e) {
       if (seq !== state.seq) return;
-      body.innerHTML = note(`Impossible de charger les données : ${esc(e.message)}`, C.over);
+      body.innerHTML = note(esc(T('Impossible de charger les données : {e}', { e: e.message })), C.over);
       console.error('[IPE Builder supervision]', e);
     }
   }
@@ -251,12 +308,12 @@ const IpeSupervision = (() => {
 
   function info(m, res) {
     const s = m.stats || {};
-    const gran = m.granularity === 'mois' ? 'mensuel' : m.granularity === 'semaine' ? 'hebdomadaire' : m.granularity;
+    const gran = m.granularity === 'mois' ? T('mensuel') : m.granularity === 'semaine' ? T('hebdomadaire') : m.granularity;
     const ref = `${periodLabel(dayIso(m.refFrom), m.granularity)} → ${periodLabel(dayIso(m.refTo), m.granularity)}`;
     const unit = UNIT_LABEL[m.unit || 'kWh'] || m.unit;
     return `<div style="font-size:12.5px;color:#616161;padding:0 0 6px 13px;line-height:1.6">
-      <b style="color:${C.text}">${esc(m.target)}</b> (${esc(unit)}) = ${esc(formula(m))}<br>
-      Pas ${gran} · référence ${ref} · R² ${s.r2 != null ? frNum(s.r2, 3) : 'n/d'} · CV(RMSE) ${s.cvrmse != null ? fmtPct(s.cvrmse, false) : 'n/d'} · ${s.n ?? '?'} périodes${res && res.ddRef != null && m.factors.some(f => /DJU/.test((m.transforms || {})[f]?.base || f)) ? ` · DJU base ${String(res.ddRef).replace('.', ',')} °C` : ''}</div>`;
+      <b style="color:${C.text}">${esc(T(m.target))}</b>${m.target.includes(`(${unit})`) ? '' : ` (${esc(unit)})`} =${esc(formula(m))}<br>
+      ${esc(T('Pas {g} · référence {ref} · R² {r2} · CV(RMSE) {cv} · {n} périodes', { g: gran, G: gran.charAt(0).toUpperCase() + gran.slice(1), ref, r2: s.r2 != null ? frNum(s.r2, 3) : T('n/d'), cv: s.cvrmse != null ? fmtPct(s.cvrmse, false) : T('n/d'), n: s.n ?? '?' }))}${res && res.ddRef != null && m.factors.some(f => /DJU/.test((m.transforms || {})[f]?.base || f)) ? ` · ${esc(T('DJU base {t} °C', { t: frNum(+res.ddRef, String(res.ddRef).includes('.') ? 1 : 0) }))}` : ''}</div>`;
   }
 
   function kpiTable(m, res) {
@@ -264,10 +321,10 @@ const IpeSupervision = (() => {
     const last = k => rows.slice(-k);
     const refB = dayIso(m.refTo);
     const W = m.granularity === 'mois'
-      ? [['Dernier mois', last(1)], ['3 derniers mois', last(3)], ['12 derniers mois', last(12)]]
-      : [['Dernière semaine', last(1)], ['4 dernières semaines', last(4)], ['52 dernières semaines', last(52)]];
+      ? [[T('Dernier mois'), last(1)], [T('3 derniers mois'), last(3)], [T('12 derniers mois'), last(12)]]
+      : [[T('Dernière semaine'), last(1)], [T('4 dernières semaines'), last(4)], [T('52 dernières semaines'), last(52)]];
     const after = rows.filter(r => r.a > refB);
-    if (after.length) W.push(['Depuis la fin de la référence', after]);
+    if (after.length) W.push([T('Depuis la fin de la référence'), after]);
     const u = m.unit || 'kWh';
     const th = 'style="text-align:right;font-weight:normal;color:#757575;font-size:12px;padding:3px 6px;white-space:nowrap"';
     const td = (s, extra = '') => `<td style="text-align:right;padding:3px 6px;white-space:nowrap;${extra}">${s}</td>`;
@@ -276,20 +333,20 @@ const IpeSupervision = (() => {
       const r = summary(m, win);
       const span = win.length === 1 ? periodLabel(win[0].a, m.granularity) : `${periodLabel(win[0].a, m.granularity)} – ${periodLabel(win.at(-1).a, m.granularity)}`;
       const overlap = win.some(x => x.inRef);
-      if (!r.n) return `<tr><td style="padding:3px 6px">${esc(lab)} <span style="color:${C.muted};font-size:11px">${esc(span)}</span></td>${td('n/d', `color:${C.muted}`)}<td colspan="4"></td></tr>`;
-      const verdict = r.significant ? (r.totE > 0 ? ['Surconsommation', C.over] : ['Économie', C.save]) : ['Dans l\'incertitude', '#757575'];
+      if (!r.n) return `<tr><td style="padding:3px 6px">${esc(lab)} <span style="color:${C.muted};font-size:11px">${esc(span)}</span></td>${td(T('n/d'), `color:${C.muted}`)}<td colspan="4"></td></tr>`;
+      const verdict = r.significant ? (r.totE > 0 ? [T('Surconsommation'), C.over] : [T('Économie'), C.save]) : [T("Dans l'incertitude"), '#757575'];
       const col = r.significant ? verdict[1] : '#666';
       return `<tr style="border-top:1px solid #f0f0f0">
-        <td style="padding:3px 6px">${esc(lab)} <span style="color:${C.muted};font-size:11px">${esc(span)}${overlap ? ' · recoupe la référence' : ''}</span></td>
+        <td style="padding:3px 6px">${esc(lab)} <span style="color:${C.muted};font-size:11px">${esc(span)}${overlap ? T(' · recoupe la référence') : ''}</span></td>
         ${td(fmtVal(r.totR, u))}${td(fmtVal(r.totA, u), 'color:#757575')}
         ${td(`<b>${fmtPct(r.totE / r.totA)}</b> <span style="font-size:11px">(${fmtVal(r.totE, u, true)})</span>`, `color:${col}`)}
-        ${td(isFinite(r.u95) ? '± ' + fmtVal(r.u95, u) : 'n/d', 'color:#757575')}
+        ${td(isFinite(r.u95) ? '± ' + fmtVal(r.u95, u) : T('n/d'), 'color:#757575')}
         ${td(`<span style="display:inline-block;border-radius:10px;padding:1px 8px;font-size:11.5px;background:${verdict[1]}1f;color:${verdict[1]}">${verdict[0]}</span>`)}
-        </tr>${r.nOutDomain ? `<tr><td colspan="6" style="font-size:11px;color:${C.muted};padding:0 6px 3px">${r.nOutDomain} période(s) hors domaine du modèle non comptée(s)</td></tr>` : ''}`;
+        </tr>${r.nOutDomain ? `<tr><td colspan="6" style="font-size:11px;color:${C.muted};padding:0 6px 3px">${esc(T('{n} période(s) hors domaine du modèle non comptée(s)', { n: r.nOutDomain }))}</td></tr>` : ''}`;
     }).join('');
     return `<table style="width:100%;border-collapse:collapse;font-size:13px;font-family:${FONT};color:${C.text}">
-      <thead><tr style="border-bottom:1px solid ${C.line}"><th style="text-align:left;font-weight:normal;color:#757575;font-size:12px;padding:3px 6px">Période</th>
-      <th ${th}>Réel</th><th ${th}>Attendu</th><th ${th}>Écart réel − attendu</th><th ${th}>Incertitude 95 %</th><th ${th}></th></tr></thead>
+      <thead><tr style="border-bottom:1px solid ${C.line}"><th style="text-align:left;font-weight:normal;color:#757575;font-size:12px;padding:3px 6px">${T('Période')}</th>
+      <th ${th}>${T('Réel')}</th><th ${th}>${T('Attendu')}</th><th ${th}>${T('Écart réel − attendu')}</th><th ${th}>${T('Incertitude 95 %')}</th><th ${th}></th></tr></thead>
       <tbody>${body}</tbody></table>`;
   }
 
@@ -297,10 +354,10 @@ const IpeSupervision = (() => {
     const shown = res.rows.filter(r => r.a >= res.showFrom);
     const out = [];
     const nExt = shown.filter(r => r.outOfRange && !r.incomplete).length;
-    if (nExt) out.push(`${nExt} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence.`);
+    if (nExt) out.push(T('{n} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence.', { n: nExt }));
     const nMiss = shown.filter(r => !r.incomplete && r.reel != null && !r.fv).length;
-    if (nMiss) out.push(`${nMiss} période(s) sans valeur attendue (facteur manquant ou hors domaine du modèle).`);
-    out.push('Écart significatif quand il dépasse 2 erreurs types de la consommation attendue (IPMVP). Barres en clair : période incomplète. Bande : intervalle de prédiction à 95 % de chaque période.');
+    if (nMiss) out.push(T('{n} période(s) sans valeur attendue (facteur manquant ou hors domaine du modèle).', { n: nMiss }));
+    out.push(T('Écart significatif quand il dépasse 2 erreurs types de la consommation attendue (IPMVP). Barres en clair : période incomplète. Bande : intervalle de prédiction à 95 % de chaque période.'));
     return `<div style="font-size:11px;color:#999;margin-top:6px;line-height:1.5">${out.map(esc).join('<br>')}</div>`;
   }
 
@@ -318,8 +375,8 @@ const IpeSupervision = (() => {
       return 'inBand';
     };
     const KINDS = {
-      ref: ['Réel · référence', C.ref], refExcl: ['Réel · référence (exclu)', '#d3dadf'], inBand: ["Réel · dans l'intervalle", C.inBand],
-      over: ["Réel · au-dessus de l'intervalle", C.over], save: ["Réel · en dessous de l'intervalle", C.save],
+      ref: [T('Réel · référence'), C.ref], refExcl: [T('Réel · référence (exclu)'), '#d3dadf'], inBand: [T("Réel · dans l'intervalle"), C.inBand],
+      over: [T("Réel · au-dessus de l'intervalle"), C.over], save: [T("Réel · en dessous de l'intervalle"), C.save],
     };
     const barColor = r => KINDS[barKind(r)][1];
     const present = new Set(rows.filter(r => r.reel != null).map(barKind));
@@ -330,9 +387,9 @@ const IpeSupervision = (() => {
         labels: rows.map(r => periodLabel(r.a, m.granularity)),
         datasets: [
           { type: 'line', label: 'Intervalle 95 % (haut)', data: rows.map(r => (r.att != null && r.pi != null ? r.att + r.pi : null)), borderWidth: 0, pointRadius: 0, fill: false, order: 4 },
-          { type: 'line', label: 'Intervalle de prédiction 95 %', data: rows.map(r => (r.att != null && r.pi != null ? r.att - r.pi : null)), borderWidth: 0, pointRadius: 0, backgroundColor: C.band, fill: '-1', order: 4 },
-          { type: 'line', label: 'Attendu (IPE)', data: rows.map(r => r.att), borderColor: C.expected, backgroundColor: C.expected, borderDash: [6, 4], borderWidth: 1.8, pointRadius: 1.5, tension: 0, order: 2 },
-          { type: 'bar', label: 'Réel', data: rows.map(r => r.reel), backgroundColor: rows.map(r => alpha(barColor(r), r.incomplete ? 0.35 : 0.85)), order: 3 },
+          { type: 'line', label: T('Intervalle de prédiction 95 %'), data: rows.map(r => (r.att != null && r.pi != null ? r.att - r.pi : null)), borderWidth: 0, pointRadius: 0, backgroundColor: C.band, fill: '-1', order: 4 },
+          { type: 'line', label: T('Attendu (IPE)'), data: rows.map(r => r.att), borderColor: C.expected, backgroundColor: C.expected, borderDash: [6, 4], borderWidth: 1.8, pointRadius: 1.5, tension: 0, order: 2 },
+          { type: 'bar', label: T('Réel'), data: rows.map(r => r.reel), backgroundColor: rows.map(r => alpha(barColor(r), r.incomplete ? 0.35 : 0.85)), order: 3 },
         ],
       },
       options: {
@@ -350,11 +407,11 @@ const IpeSupervision = (() => {
           tooltip: {
             filter: it => it.datasetIndex >= 2,
             callbacks: {
-              title: items => { const r = rows[items[0].dataIndex]; return periodTitle(r.a, m.granularity) + (r.inRef ? ' (référence)' : '') + (r.incomplete ? ' (incomplète)' : ''); },
+              title: items => { const r = rows[items[0].dataIndex]; return periodTitle(r.a, m.granularity) + (r.inRef ? T(' (référence)') : '') + (r.incomplete ? T(' (incomplète)') : ''); },
               label: it => {
                 const r = rows[it.dataIndex];
-                if (it.datasetIndex === 2) return `Attendu : ${fmtVal(r.att, u)}${r.pi != null ? ` ± ${fmtVal(r.pi, u)}` : ''}`;
-                if (it.datasetIndex === 3) return `Réel : ${fmtVal(r.reel, u)}${r.att != null && r.reel != null ? ` (${fmtPct((r.reel - r.att) / r.att)})` : ''}`;
+                if (it.datasetIndex === 2) return T('Attendu : {v}', { v: fmtVal(r.att, u) + (r.pi != null ? ` ± ${fmtVal(r.pi, u)}` : '') });
+                if (it.datasetIndex === 3) return T('Réel : {v}', { v: fmtVal(r.reel, u) + (r.att != null && r.reel != null ? ` (${fmtPct((r.reel - r.att) / r.att)})` : '') });
                 return null;
               },
             },

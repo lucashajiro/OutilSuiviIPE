@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "IPE Builder – Smart Impulse",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Construction et suivi d'Indicateurs de Performance Énergétique (régression, SER, suivi réel vs attendu).",
-  "permissions": ["storage", "activeTab", "scripting"],
-  "host_permissions": ["https://api.github.com/*", "https://raw.githubusercontent.com/*"],
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting"],
+  "host_permissions": ["https://api.github.com/*", "https://raw.githubusercontent.com/*", "https://dashboard.smart-impulse.com/*", "https://admin.smart-impulse.com/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [{
     "matches": ["https://admin.smart-impulse.com/monitoring/breakdown_supervision/run/*"],

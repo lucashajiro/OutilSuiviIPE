@@ -310,4 +310,10 @@ I18n.add('en', {
   "Réel · en dessous de l'intervalle": 'Actual · below the interval',
   'Intervalle de prédiction 95 %': '95 % prediction interval',
   'référence': 'baseline',
+  // Import par l'API Smart Impulse (bouton de l'extension sur le dashboard ou la supervision)
+  "Aucune donnée d'énergie pour cette installation.": 'No energy data for this installation.',
+  "Pas de temps disponibles : {g}. Change le pas de temps pour passer de l'un à l'autre.": 'Available time steps: {g}. Change the time step to switch between them.',
+  'Installation introuvable sur cette page de supervision (page pas encore chargée ?).': 'Installation not found on this supervision page (page not loaded yet?).',
+  "Installation introuvable : ouvre une page d'un site du dashboard.": 'Installation not found: open a site page of the dashboard.',
+  "Ouvre une page d'un site du dashboard (l'adresse doit contenir l'identifiant du site).": 'Open a site page of the dashboard (the address must contain the site identifier).',
 });
