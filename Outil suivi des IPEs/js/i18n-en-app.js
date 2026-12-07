@@ -292,4 +292,15 @@ I18n.add('en', {
   'Aucune donnée renvoyée par la page.': 'No data returned by the page.',
   'Lecture impossible : {e}': 'Could not read the page: {e}',
   '{n} IPE enregistré(s) rattaché(s) à cette installation.': '{n} saved EnPI(s) linked to this installation.',
+
+  // Combinations table filters, saved EnPI list filters
+  'Tous': 'All',
+  'Aucune combinaison ne correspond aux filtres.': 'No combination matches the filters.',
+  '{n} combinaison(s) affichée(s) sur {k} filtrée(s), {total} calculée(s).': '{n} combination(s) shown out of {k} matching, {total} calculated.',
+  'Site sans nom': 'Unnamed site',
+  'Site chargé ({name})': 'Loaded site ({name})',
+  'Tous les sites ({n})': 'All sites ({n})',
+  '{n} sur {total}': '{n} of {total}',
+  "Aucun IPE enregistré pour ce site. Crée-en un dans l'onglet « Modèle &amp; SER », ou choisis « Tous les sites ».": 'No EnPI saved for this site. Create one in the “Model &amp; baseline” tab, or choose “All sites”.',
+  'Aucun IPE ne correspond au filtre.': 'No EnPI matches the filter.',
 });

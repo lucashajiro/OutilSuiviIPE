@@ -165,8 +165,21 @@ td.tbad { color: var(--orange); background: rgba(223, 83, 39, 0.08); }
 .update-status.ok { color: #5a9a17; } .update-status.err { color: var(--orange); }
 @media (max-width: 1150px) { #btn-update span, .update-status { display: none; } .lang-pick { margin-left: 0; } .lang-pick svg { display: none; } .lang-pick select { width: 56px; padding: 2px 2px; } }
 
-/* Suivi : liste des IPE enregistrés */
+/* Suivi : liste des IPE enregistrés. La carte prend la hauteur de « Période de suivi » (ligne de la grille) :
+   son contenu est positionné en absolu pour ne pas l'agrandir, et la liste défile. */
+.models-card { position: relative; min-height: 380px; }
+.models-inner { position: absolute; inset: 0; padding: 22px 24px; display: flex; flex-direction: column; }
+.models-inner > .row { flex: none; }
+.models-inner .model-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.models-filter { margin: 6px 0 10px; gap: 8px; flex-wrap: nowrap; }
+.models-filter select { flex: 0 1 auto; min-width: 0; max-width: 55%; }
+.models-filter input { flex: 1 1 auto; min-width: 0; }
 .model-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+/* Test des combinaisons : filtres et tri */
+.best-filters { gap: 10px 18px; margin: 6px 0 4px; }
+#best-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+#best-table th.sortable:hover { color: var(--primary); }
+#best-table th.sorted { color: var(--primary); }
 .model-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .model-item:hover { background: var(--primary-tint); }
 .model-item.active-model { background: var(--primary-tint); border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }

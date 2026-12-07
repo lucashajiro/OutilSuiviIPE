@@ -317,7 +317,9 @@
     enrich();
     await saveDs();
     const linked = linkModels();
-    if (linked) await Promise.all([saveModels(), saveActions()]);
+    focusModelsOnSite();
+    await Promise.all([saveModels(), linked ? saveActions() : null]);
+    state.best = null; $('best-card').classList.add('hidden');   // combinaisons testées sur les données précédentes
     renderAll();
     switchTab('donnees');
     const excl = nExcl ? ' ' + t('{n} période(s) incomplète(s) exclue(s) des calculs (décochées dans le tableau).', { n: nExcl }) : '';
@@ -1169,23 +1171,12 @@
         return { fs, ov, res: currentFit(fs, ov).res };
       });
       const results = tried.filter(o => !o.res.error);
-      results.sort((a, b) => b.res.adjR2 - a.res.adjR2);
+      // Facteurs tous significatifs (|t| > 2)
+      results.forEach(o => { o.sig = factorIdx(o.res).every(j => Math.abs(o.res.tStat[j]) > 2); });
+      state.best = { results, pool, sort: state.bestSort || { key: 'adjR2', dir: -1 } };
       const card = $('best-card');
       card.classList.remove('hidden');
-      $('best-table').innerHTML = `<tr><th>${t('Facteurs')}</th><th>R²</th><th>${t('R² ajusté')}</th><th>RMSE</th><th>CV(RMSE)</th><th>${t('t de Student par facteur')}</th></tr>` +
-        (results.length ? results.slice(0, 20).map((o, i) => {
-          const ts = factorIdx(o.res).map(j => `${esc(termLabel(o.res.terms[j], o.ov))}${FR ? ' : ' : ': '}<b class="${Math.abs(o.res.tStat[j]) > 2 ? 'good' : 'warn'}">${fmt(o.res.tStat[j], 2)}</b>`).join(' · ');
-          return `<tr class="clickable" data-i="${i}"><td>${esc(o.fs.map(f => termLabel(f, o.ov)).join(' + '))}</td><td class="${o.res.r2 >= 0.75 ? 'good' : 'warn'}">${fmt(o.res.r2, 3)}</td><td>${fmt(o.res.adjR2, 3)}</td><td>${autoFmt(o.res.rmse)}</td><td class="${o.res.cvrmse < 0.2 ? 'good' : 'warn'}">${pct(o.res.cvrmse)}</td><td class="tlist">${ts}</td></tr>`;
-        }).join('') : `<tr><td colspan="6" class="muted">${t('Aucune combinaison calculable (pas assez de points, ou facteurs constants / colinéaires sur la période).')}</td></tr>`);
-      $('best-table').querySelectorAll('tr.clickable').forEach(tr => tr.addEventListener('click', async () => {
-        const { fs, ov } = results[+tr.dataset.i];
-        // Combinaison avec seuils réoptimisés : on applique ces seuils
-        if (Object.keys(ov).length) { Object.entries(ov).forEach(([k, sv]) => { const t = transformOf(k); if (t) t.s = sv; }); enrich(); await saveDs(); renderAll(false); }
-        $('model-factors').querySelectorAll('input').forEach(inp => { inp.checked = fs.includes(inp.value); });
-        $('model-name').value = '';
-        fitModel();
-        $('model-eq').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }));
+      renderBest();
       const skipped = tried.length - results.length;
       msg('model-msg', skipped ? t('{n} combinaison(s) testée(s), {k} non calculable(s) : résultats ci-dessous.', { n: tried.length, k: skipped })
         : t('{n} combinaison(s) testée(s) : résultats ci-dessous.', { n: tried.length }), 'ok');
@@ -1193,6 +1184,59 @@
     } catch (e) {
       msg('model-msg', t('Erreur pendant le test des combinaisons : {e}', { e: e.message }), 'err');
     }
+  }
+
+  // Tableau des combinaisons testées : filtres (nombre de facteurs, facteur présent, R² minimum, significativité),
+  // tri par colonne (clic sur l'en-tête, second clic = ordre inverse), nombre de lignes affichées
+  const BEST_COLS = [
+    { key: 'nf', label: () => t('Facteurs'), val: o => o.fs.length, dir: 1 },
+    { key: 'r2', label: () => 'R²', val: o => o.res.r2, dir: -1 },
+    { key: 'adjR2', label: () => t('R² ajusté'), val: o => o.res.adjR2, dir: -1 },
+    { key: 'rmse', label: () => 'RMSE', val: o => o.res.rmse, dir: 1 },
+    { key: 'cvrmse', label: () => 'CV(RMSE)', val: o => o.res.cvrmse, dir: 1 },
+  ];
+  function renderBest() {
+    const B = state.best; if (!B) return;
+    const { results, pool } = B;
+    // Listes de choix des filtres (valeur gardée si elle existe encore)
+    const fill = (id, opts) => { const el = $(id), v = el.value; el.innerHTML = opts.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join(''); el.value = opts.some(([k]) => k === v) ? v : ''; };
+    const maxNf = Math.max(0, ...results.map(o => o.fs.length));
+    fill('best-nf', [['', t('Tous')], ...Array.from({ length: maxNf }, (_, i) => [String(i + 1), String(i + 1)])]);
+    fill('best-has', [['', t('Tous')], ...pool.map(f => [f, termLabel(f)])]);
+    const nf = +$('best-nf').value || 0, has = $('best-has').value, sig = $('best-sig').checked;
+    const r2min = parseFloat(String($('best-r2min').value).replace(',', '.'));
+    const limit = +$('best-limit').value;
+    const col = BEST_COLS.find(c => c.key === B.sort.key) || BEST_COLS[2];
+    const shown = results.map((o, i) => ({ o, i }))
+      .filter(({ o }) => (!nf || o.fs.length === nf) && (!has || o.fs.includes(has)) && (!sig || o.sig) && (!isFinite(r2min) || o.res.r2 >= r2min))
+      .sort((a, b) => B.sort.dir * (col.val(a.o) - col.val(b.o)) || b.o.res.adjR2 - a.o.res.adjR2);
+    const rows = limit ? shown.slice(0, limit) : shown;
+    $('best-count').textContent = results.length
+      ? t('{n} combinaison(s) affichée(s) sur {k} filtrée(s), {total} calculée(s).', { n: rows.length, k: shown.length, total: results.length }) : '';
+    const arrow = c => (c.key === B.sort.key ? (B.sort.dir < 0 ? ' ▼' : ' ▲') : '');
+    const head = `<tr>${BEST_COLS.map(c => `<th class="sortable${c.key === B.sort.key ? ' sorted' : ''}" data-sort="${c.key}">${esc(c.label())}${arrow(c)}</th>`).join('')}<th>${t('t de Student par facteur')}</th></tr>`;
+    const empty = msgText => `<tr><td colspan="6" class="muted">${msgText}</td></tr>`;
+    $('best-table').innerHTML = head + (!results.length
+      ? empty(t('Aucune combinaison calculable (pas assez de points, ou facteurs constants / colinéaires sur la période).'))
+      : !rows.length ? empty(t('Aucune combinaison ne correspond aux filtres.'))
+        : rows.map(({ o, i }) => {
+          const ts = factorIdx(o.res).map(j => `${esc(termLabel(o.res.terms[j], o.ov))}${FR ? ' : ' : ': '}<b class="${Math.abs(o.res.tStat[j]) > 2 ? 'good' : 'warn'}">${fmt(o.res.tStat[j], 2)}</b>`).join(' · ');
+          return `<tr class="clickable" data-i="${i}"><td>${esc(o.fs.map(f => termLabel(f, o.ov)).join(' + '))}</td><td class="${o.res.r2 >= 0.75 ? 'good' : 'warn'}">${fmt(o.res.r2, 3)}</td><td>${fmt(o.res.adjR2, 3)}</td><td>${autoFmt(o.res.rmse)}</td><td class="${o.res.cvrmse < 0.2 ? 'good' : 'warn'}">${pct(o.res.cvrmse)}</td><td class="tlist">${ts}</td></tr>`;
+        }).join(''));
+    $('best-table').querySelectorAll('th.sortable').forEach(th => th.addEventListener('click', () => {
+      const c = BEST_COLS.find(x => x.key === th.dataset.sort);
+      B.sort = state.bestSort = B.sort.key === c.key ? { key: c.key, dir: -B.sort.dir } : { key: c.key, dir: c.dir };
+      renderBest();
+    }));
+    $('best-table').querySelectorAll('tr.clickable').forEach(tr => tr.addEventListener('click', async () => {
+      const { fs, ov } = results[+tr.dataset.i];
+      // Combinaison avec seuils réoptimisés : on applique ces seuils
+      if (Object.keys(ov).length) { Object.entries(ov).forEach(([k, sv]) => { const t = transformOf(k); if (t) t.s = sv; }); enrich(); await saveDs(); renderAll(false); }
+      $('model-factors').querySelectorAll('input').forEach(inp => { inp.checked = fs.includes(inp.value); });
+      $('model-name').value = '';
+      fitModel();
+      $('model-eq').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
   }
 
   async function saveModel() {
@@ -1298,10 +1342,54 @@
     return res.coefs.every((c, k) => Math.abs(c - m.coefs[k]) <= 1e-4 * Math.max(Math.abs(c), Math.abs(m.coefs[k])) + 1e-9);
   }
 
+  // Site d'un IPE pour le filtre de la liste (uuid du site, sinon nom)
+  const siteKey = m => m.siteUuid || m.site || '';
+  // IPE de la liste selon le filtre de site (par défaut : site chargé) et la recherche
+  function filteredModels() {
+    const f = state.modelSite || (state.ds ? 'current' : 'all');
+    const q = (state.modelQuery || '').trim().toLowerCase();
+    return state.models.filter(m => {
+      if (f === 'current' && !sameSite(m)) return false;
+      if (f.startsWith('site:') && siteKey(m) !== f.slice(5)) return false;
+      return !q || [m.name, m.site, colName(m.target, m.transforms)].some(s => String(s || '').toLowerCase().includes(q));
+    });
+  }
+  function renderModelSiteFilter() {
+    const sel = $('models-site');
+    const sites = new Map();
+    state.models.forEach(m => { const k = siteKey(m); if (!sites.has(k)) sites.set(k, { name: m.site || t('Site sans nom'), n: 0 }); sites.get(k).n++; });
+    const opts = [];
+    if (state.ds) opts.push(['current', t('Site chargé ({name})', { name: state.ds.name })]);
+    opts.push(['all', t('Tous les sites ({n})', { n: state.models.length })]);
+    [...sites.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name)).forEach(([k, s]) => opts.push(['site:' + k, `${s.name} (${s.n})`]));
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+    const want = state.modelSite || (state.ds ? 'current' : 'all');
+    sel.value = opts.some(([v]) => v === want) ? want : 'all';
+    state.modelSite = sel.value;
+    if ($('models-q').value !== (state.modelQuery || '')) $('models-q').value = state.modelQuery || '';
+  }
+  // Données d'un autre site chargées : liste filtrée sur ce site, IPE actif choisi parmi les siens
+  function focusModelsOnSite() {
+    state.modelSite = 'current'; state.modelQuery = '';
+    const active = activeModel();
+    if (active && sameSite(active)) return;
+    const mine = state.models.filter(sameSite);
+    if (mine.length) { state.activeModelId = mine.at(-1).id; state.suiviZoom = null; $('suivi-from').value = ''; }
+  }
+
   function renderModelsList() {
     const box = $('models-list');
+    renderModelSiteFilter();
+    $('models-count').textContent = '';
     if (!state.models.length) { box.innerHTML = `<p class="muted">${t("Aucun IPE enregistré. Crée-en un dans l'onglet « Modèle &amp; SER ».")}</p>`; return; }
-    const list = [...state.models].sort((a, b) => sameSite(b) - sameSite(a));
+    const list = filteredModels().sort((a, b) => sameSite(b) - sameSite(a));
+    $('models-count').textContent = t('{n} sur {total}', { n: list.length, total: state.models.length });
+    if (!list.length) {
+      box.innerHTML = `<p class="muted">${state.modelSite === 'current' && !(state.modelQuery || '').trim()
+        ? t("Aucun IPE enregistré pour ce site. Crée-en un dans l'onglet « Modèle &amp; SER », ou choisis « Tous les sites ».")
+        : t('Aucun IPE ne correspond au filtre.')}</p>`;
+      return;
+    }
     // Liste compacte : nom sur une ligne (retour à la ligne si besoin), site · référence · R² en dessous
     box.innerHTML = list.map(m => `
       <div class="model-item ${m.id === state.activeModelId ? 'active-model' : ''} ${sameSite(m) ? '' : 'other-site'}" data-id="${m.id}" title="${esc(colName(m.target))} = f(${esc(m.factors.map(f => colName(f, m.transforms)).join(', '))})">
@@ -1320,7 +1408,7 @@
       if (del) {
         if (!confirm(t('Supprimer cet IPE ?'))) return;
         state.models = state.models.filter(m => m.id !== del);
-        if (state.activeModelId === del) state.activeModelId = state.models[0]?.id || null;
+        if (state.activeModelId === del) state.activeModelId = filteredModels()[0]?.id || state.models[0]?.id || null;
       } else { state.activeModelId = tr.dataset.id; $('suivi-from').value = ''; state.suiviZoom = null; }
       await saveModels(); renderSuivi(true);
     }));
@@ -1942,6 +2030,10 @@
     $('btn-nl-add').addEventListener('click', addTransform);
     $('btn-fit').addEventListener('click', () => { $('model-name').value = ''; fitModel(); });
     $('btn-best').addEventListener('click', bestCombos);
+    ['best-nf', 'best-has', 'best-sig', 'best-limit'].forEach(id => $(id).addEventListener('change', renderBest));
+    $('best-r2min').addEventListener('input', renderBest);
+    $('models-site').addEventListener('change', () => { state.modelSite = $('models-site').value; renderModelsList(); });
+    $('models-q').addEventListener('input', () => { state.modelQuery = $('models-q').value; renderModelsList(); });
     $('btn-save').addEventListener('click', saveModel);
 
     $('btn-export-suivi').addEventListener('click', exportSuivi);

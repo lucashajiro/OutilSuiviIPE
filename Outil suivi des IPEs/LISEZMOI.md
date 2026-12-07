@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.16.0)
+# IPE Builder – extension Chrome (prototype v0.17.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -172,3 +172,8 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 - Le calcul des facteurs (horaires, jours fériés, seuil, carré, type de jour) est dans `js/ipe-model.js`, commun à l'application et à la supervision : l'attendu est le même que dans l'onglet Suivi.
 - Non suivis dans la supervision : IPE journaliers, IPE en € ou kgCO₂e, IPE dont un facteur vient d'un CSV. La section l'indique.
 - Le premier rechargement de l'extension après la mise à jour peut demander d'autoriser l'accès à `admin.smart-impulse.com`.
+
+## Nouveautés v0.17
+
+- **Comparaison des combinaisons de facteurs** : tri par colonne (clic sur l'en-tête de R², R² ajusté, RMSE, CV(RMSE) ou Facteurs pour le nombre de facteurs ; second clic pour inverser), tri par R² ajusté décroissant par défaut. Filtres : nombre de facteurs, facteur présent, R² minimum, facteurs tous significatifs (|t| > 2), nombre de lignes affichées (20, 50 ou toutes). Le tri choisi est gardé d'un calcul à l'autre.
+- **IPE enregistrés** : la liste a la même hauteur que la carte « Période de suivi » et défile au-delà. Un filtre de site montre par défaut les IPE du site chargé (« Site chargé »), ou tous les sites, ou un site précis ; une recherche filtre par nom, site ou consommation. Au chargement de données d'un autre site, la liste revient sur ce site et sélectionne son dernier IPE.

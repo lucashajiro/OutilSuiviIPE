@@ -211,7 +211,15 @@
       </div>
       <div class="card hidden" id="best-card">
         <h2>Comparaison des combinaisons de facteurs</h2>
-        <p class="muted">Classées par R² ajusté (qui pénalise les facteurs inutiles). La dernière colonne donne le t de Student de chaque facteur. Clique sur une ligne pour l'appliquer.</p>
+        <p class="muted">Classées par R² ajusté (qui pénalise les facteurs inutiles) : clique sur un en-tête de colonne pour changer le tri. La dernière colonne donne le t de Student de chaque facteur. Clique sur une ligne pour l'appliquer.</p>
+        <div class="row best-filters">
+          <label>Nombre de facteurs <select id="best-nf"></select></label>
+          <label>Avec le facteur <select id="best-has"></select></label>
+          <label>R² minimum <input id="best-r2min" type="number" min="0" max="1" step="0.05" class="num" placeholder="0,75"></label>
+          <label class="check small"><input type="checkbox" id="best-sig"> Tous les facteurs significatifs (|t| &gt; 2)</label>
+          <label>Afficher <select id="best-limit"><option value="20">20</option><option value="50">50</option><option value="0">Tout</option></select></label>
+        </div>
+        <p id="best-count" class="muted small"></p>
         <table id="best-table"></table>
       </div>
       <div class="card">
@@ -235,12 +243,18 @@
     <section id="tab-suivi" class="tab">
       <div class="page-head"><h1>Suivi</h1><p class="crumb">Consommation réelle comparée à la consommation attendue</p></div>
       <div class="grid2">
-        <div class="card">
-          <h2>IPE enregistrés</h2>
-          <div id="models-list" class="model-list"></div>
-          <div class="row">
-            <button id="btn-export-models" class="secondary" title="Sauvegarde des IPE et des actions">Exporter IPE et actions (JSON)</button>
-            <label class="button secondary">Importer des IPE<input type="file" id="file-models" accept=".json" hidden></label>
+        <div class="card models-card">
+          <div class="models-inner">
+            <div class="row space"><h2>IPE enregistrés</h2><span id="models-count" class="muted small"></span></div>
+            <div class="row models-filter">
+              <select id="models-site" title="Site des IPE affichés"></select>
+              <input id="models-q" type="text" placeholder="Rechercher (nom, consommation)">
+            </div>
+            <div id="models-list" class="model-list"></div>
+            <div class="row">
+              <button id="btn-export-models" class="secondary" title="Sauvegarde des IPE et des actions">Exporter IPE et actions (JSON)</button>
+              <label class="button secondary">Importer des IPE<input type="file" id="file-models" accept=".json" hidden></label>
+            </div>
           </div>
         </div>
         <div class="card">

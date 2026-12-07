@@ -102,8 +102,16 @@ I18n.add('en', {
   "Nom de l'IPE": "EnPI name",
   "Enregistrer cet IPE": "Save this EnPI",
   "Comparaison des combinaisons de facteurs": "Comparison of factor combinations",
-  "Classées par R² ajusté (qui pénalise les facteurs inutiles). La dernière colonne donne le t de Student de chaque facteur. Clique sur une ligne pour l'appliquer.":
-    "Ranked by adjusted R² (which penalises useless factors). The last column gives the Student's t of each factor. Click a row to apply it.",
+  "Classées par R² ajusté (qui pénalise les facteurs inutiles) : clique sur un en-tête de colonne pour changer le tri. La dernière colonne donne le t de Student de chaque facteur. Clique sur une ligne pour l'appliquer.":
+    "Ranked by adjusted R² (which penalises useless factors): click a column header to change the sort order. The last column gives the Student's t of each factor. Click a row to apply it.",
+  "Nombre de facteurs": "Number of factors",
+  "Avec le facteur": "Including factor",
+  "R² minimum": "Minimum R²",
+  "Tous les facteurs significatifs (|t| > 2)": "All factors significant (|t| > 2)",
+  "Afficher": "Show",
+  "Tout": "All",
+  "Site des IPE affichés": "Site of the EnPIs shown",
+  "Rechercher (nom, consommation)": "Search (name, consumption)",
   "Période de référence et points exclus": "Baseline period and excluded points",
   "Axe secondaire": "Secondary axis",
   "Toute la consommation choisie. Zone bleutée = période de référence : fais-la glisser ou tire ses bords. Barres grises = périodes exclues pour cette consommation (clic pour exclure / réinclure, mêmes exclusions que dans Corrélations). Le modèle se recalcule automatiquement.":
