@@ -1164,7 +1164,11 @@
       `<tr class="total"><td>${t('Total modélisé')}</td><td colspan="3" class="muted small">${t('consommation réelle de la période : {v} {u}', { v: autoFmt(sumY), u })}</td><td>${autoFmt(sumC)}</td><td>${pct(sumC / sumY)}</td></tr>`;
 
     $('model-save').classList.remove('hidden');
-    if (!$('model-name').value) $('model-name').value = `${colName(fit.y).replace(/\s*\(.*\)/, '')} (${u}) – ${factors.map(f => colName(f)).join(' + ')}`;
+    // Nom proposé : mis à jour à chaque calcul (consommation, facteurs), sauf si l'utilisateur a saisi son propre nom
+    const auto = `${colName(fit.y).replace(/\s*\(.*\)/, '')} (${u}) – ${factors.map(f => colName(f)).join(' + ')}`;
+    const curName = $('model-name').value.trim();
+    if (!curName || curName === state.autoName) $('model-name').value = auto;
+    state.autoName = auto;
 
     // Toute la période de référence ; périodes exclues en gris
     const ex = exclFor(fit.y), cy = colorOf(fit.y);

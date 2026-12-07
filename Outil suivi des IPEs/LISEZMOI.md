@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.20.0)
+# IPE Builder – extension Chrome (prototype v0.20.1)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -195,3 +195,7 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 - **Langue de la supervision** : la section « Suivi des IPE » suit la langue du back-office (« Changer la langue » : français ou anglais), y compris les noms de mois, les nombres et les facteurs.
 - Nouvelles autorisations : accès à `dashboard.smart-impulse.com` et `admin.smart-impulse.com`, stockage illimité (données journalières). Chrome peut demander de les accepter au rechargement de l'extension.
 - Script Tampermonkey « Supervision - Historique & KPIs » v1.5 (fichier séparé) : langue du back-office, et graphique de puissance au pas de 10 min sur la dernière semaine, les 2 ou les 4 dernières semaines selon le choix « Comparer » (4 semaines chargées une fois : changer de choix ne refait aucune requête).
+
+## Correctif v0.20.1
+
+- Nom proposé pour un IPE : il suit la consommation et les facteurs du dernier calcul. Avant, le nom proposé au premier calcul restait affiché après un changement de consommation ou de facteurs (ex. un IPE « Chauffage résistif ~ DJU chauffage » enregistré sous le nom « CVC (kWh) – DJU climatisation »). Un nom saisi à la main est conservé.
