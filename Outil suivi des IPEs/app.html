@@ -285,6 +285,11 @@
         <div class="chart-box tall"><canvas id="chart-suivi"></canvas></div>
       </div>
       <div class="card">
+        <h2>Réel, attendu et intervalle de prédiction</h2>
+        <p class="muted small">Référence et période de suivi. Bande violette = intervalle de prédiction à 95 % de chaque période. Barres = consommation réelle : turquoise sur la référence, rouge au-dessus de l'intervalle, vert en dessous, gris dans l'intervalle (écart non significatif).</p>
+        <div class="chart-box tall"><canvas id="chart-suivi-band"></canvas></div>
+      </div>
+      <div class="card">
         <h2>Écart par période</h2>
         <p class="muted small">Barres : écart réel − attendu sur la période de suivi, vert = économie, orange = surconsommation. Suivi après la référence : économie si l'écart est négatif. Suivi avant la référence (post → ante) : économie si l'écart est positif. Courbe : même écart en % de l'attendu.</p>
         <div class="chart-box"><canvas id="chart-suivi-delta"></canvas></div>

@@ -216,4 +216,6 @@ I18n.add('en', {
 
   // ---------- Exemple (js/sample.js) ----------
   "Site exemple – Bureaux Paris": "Example site – Paris offices",
+  "Réel, attendu et intervalle de prédiction": "Actual, expected and prediction interval",
+  "Référence et période de suivi. Bande violette = intervalle de prédiction à 95 % de chaque période. Barres = consommation réelle : turquoise sur la référence, rouge au-dessus de l'intervalle, vert en dessous, gris dans l'intervalle (écart non significatif).": "Baseline and reporting period. Purple band = 95 % prediction interval of each period. Bars = actual consumption: turquoise on the baseline, red above the interval, green below, grey within the interval (deviation not significant).",
 });

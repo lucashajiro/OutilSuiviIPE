@@ -303,4 +303,11 @@ I18n.add('en', {
   '{n} sur {total}': '{n} of {total}',
   "Aucun IPE enregistré pour ce site. Crée-en un dans l'onglet « Modèle &amp; SER », ou choisis « Tous les sites ».": 'No EnPI saved for this site. Create one in the “Model &amp; baseline” tab, or choose “All sites”.',
   'Aucun IPE ne correspond au filtre.': 'No EnPI matches the filter.',
+  // Graphique réel / attendu / intervalle de prédiction (onglet Suivi)
+  'Réel · référence (exclu)': 'Actual · baseline (excluded)',
+  "Réel · dans l'intervalle": 'Actual · within the interval',
+  "Réel · au-dessus de l'intervalle": 'Actual · above the interval',
+  "Réel · en dessous de l'intervalle": 'Actual · below the interval',
+  'Intervalle de prédiction 95 %': '95 % prediction interval',
+  'référence': 'baseline',
 });

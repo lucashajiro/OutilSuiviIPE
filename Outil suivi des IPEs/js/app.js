@@ -1497,12 +1497,70 @@
   }
   const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, k) => a + k);
 
+  // Graphique « comme dans la supervision » : référence + période de suivi, attendu, intervalle de prédiction
+  // à 95 % de chaque période, barres du réel colorées selon leur position par rapport à l'intervalle.
+  function renderBandChart(ctx, a, b) {
+    const { m, rows, reel, att, refBand, fvAt } = ctx;
+    const [ra, rb] = refBand;
+    const lo = ra >= 0 ? Math.min(a, ra) : a, hi = Math.max(b, rb);
+    const idx = range(lo, hi);
+    const rmse = m.stats?.rmse, tc = Stats.tCrit(m.df);
+    const excluded = new Set(m.excludedDates || []);
+    const pts = idx.map(i => {
+      const fv = fvAt(i), e = att[i];
+      const pi = fv && isFinite(e) && m.inv ? tc * Stats.totalPredictionSE({ ...m, rmse }, [fv]) : NaN;
+      return { i, reel: isFinite(reel[i]) ? reel[i] : null, att: isFinite(e) ? e : null, pi: isFinite(pi) ? pi : null, inRef: i >= ra && i <= rb, refExcl: excluded.has(rows[i].date) || rows[i].excluded };
+    });
+    const KINDS = {
+      ref: [t('Réel · référence'), '#00B4B7'], refExcl: [t('Réel · référence (exclu)'), '#d3dadf'], inBand: [t("Réel · dans l'intervalle"), '#a09da8'],
+      over: [t("Réel · au-dessus de l'intervalle"), OVER], save: [t("Réel · en dessous de l'intervalle"), SAVE],
+    };
+    const kind = p => {
+      if (p.inRef) return p.refExcl ? 'refExcl' : 'ref';
+      if (p.att != null && p.reel != null && p.pi != null) { if (p.reel > p.att + p.pi) return 'over'; if (p.reel < p.att - p.pi) return 'save'; }
+      return 'inBand';
+    };
+    const present = new Set(pts.filter(p => p.reel != null).map(kind));
+    const opts = baseOptions({ yTitle: ctx.u });
+    opts.animation = false;
+    opts.scales.x = { ticks: { autoSkip: true, maxRotation: 60 } };
+    opts.plugins.legend = { labels: { generateLabels: chart => {
+      const hidden = !chart.isDatasetVisible(3);
+      const real = Object.keys(KINDS).filter(k => present.has(k)).map(k => ({ text: KINDS[k][0], fillStyle: KINDS[k][1], strokeStyle: KINDS[k][1], lineWidth: 0, pointStyle: 'rect', hidden, datasetIndex: 3 }));
+      const others = Chart.defaults.plugins.legend.labels.generateLabels(chart).filter(l => l.datasetIndex === 1 || l.datasetIndex === 2);
+      return [...real, ...others];
+    } } };
+    opts.plugins.tooltip = {
+      filter: it => it.datasetIndex >= 2,
+      callbacks: {
+        title: items => { const p = pts[items[0].dataIndex]; return periodLabel(rows[p.i].date) + (p.inRef ? ` (${t('référence')})` : ''); },
+        label: it => {
+          const p = pts[it.dataIndex];
+          if (it.datasetIndex === 2) return kv(t('Attendu (modèle)'), autoFmt(p.att) + (p.pi != null ? ` ± ${autoFmt(p.pi)}` : ''));
+          return kv(t('Réel'), autoFmt(p.reel) + (p.reel != null && p.att ? ` (${(p.reel > p.att ? '+' : '') + pct((p.reel - p.att) / p.att)})` : ''));
+        },
+      },
+    };
+    makeChart('suiviBand', $('chart-suivi-band'), {
+      data: {
+        labels: pts.map(p => periodLabel(rows[p.i].date)),
+        datasets: [
+          { type: 'line', label: 'band-high', data: pts.map(p => (p.pi != null ? p.att + p.pi : null)), borderWidth: 0, pointRadius: 0, fill: false, order: 4 },
+          { type: 'line', label: t('Intervalle de prédiction 95 %'), data: pts.map(p => (p.pi != null ? p.att - p.pi : null)), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(87,49,172,0.13)', fill: '-1', order: 4, pointStyle: 'rect' },
+          { type: 'line', label: t('Attendu (modèle)'), data: pts.map(p => p.att), borderColor: EXPECTED_LINE, backgroundColor: EXPECTED_LINE, borderDash: [6, 4], borderWidth: 1.8, pointRadius: 1.5, tension: 0, order: 2, spanGaps: false },
+          { type: 'bar', label: t('Réel'), data: pts.map(p => p.reel), backgroundColor: pts.map(p => KINDS[kind(p)][1]), order: 3 },
+        ],
+      },
+      options: opts,
+    });
+  }
+
   function renderSuivi(full = true) {
     if (full) renderModelsList();
     const m = activeModel();
     const clear = text => {
       msg('suivi-msg', text, text ? 'err' : ''); $('suivi-kpis').innerHTML = ''; $('suivi-table').innerHTML = ''; $('suivi-picks').innerHTML = '';
-      ['suivi', 'suiviDelta'].forEach(k => { if (charts[k]) { charts[k].destroy(); delete charts[k]; } });
+      ['suivi', 'suiviDelta', 'suiviBand'].forEach(k => { if (charts[k]) { charts[k].destroy(); delete charts[k]; } });
     };
     if (!m) return clear('');
     const ctx = ipeContext(m);
@@ -1577,6 +1635,7 @@
       charts.suivi.update('none');
     }
     charts.suivi.$fixed = refBand;
+    renderBandChart(ctx, a, b);
 
     if (!lines.length) { $('suivi-kpis').innerHTML = ''; $('suivi-table').innerHTML = ''; if (charts.suiviDelta) { charts.suiviDelta.destroy(); delete charts.suiviDelta; } return; }
 

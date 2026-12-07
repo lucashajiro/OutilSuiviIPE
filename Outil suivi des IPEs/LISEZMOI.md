@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.18.0)
+# IPE Builder – extension Chrome (prototype v0.19.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -182,3 +182,7 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 
 - **Équation des IPE** : la liste « IPE enregistrés » affiche l'équation complète de chaque IPE (ex. `Pompes à chaleur (kWh) = 1 494,2 + 11,895 × DJU chauffage`), au lieu de `f(DJU chauffage)`. L'équation figure aussi dans la ligne d'information de l'onglet Suivi et dans la section « Suivi des IPE » de la supervision.
 - **Graphique de la supervision** : la courbe et l'axe « Écart cumulé » sont retirés (l'écart depuis la fin de la référence reste dans le tableau). La légende détaille les couleurs des barres du réel : référence (turquoise), dans l'intervalle de prédiction (gris), au-dessus (rouge), en dessous (vert). Seules les couleurs présentes sur le graphique sont listées. Les barres dans l'intervalle sont toujours grises, quelle que soit la couleur de l'usage, pour ne pas se confondre avec la référence.
+
+## Nouveautés v0.19
+
+- **Onglet Suivi : graphique « Réel, attendu et intervalle de prédiction »**, le même que dans la supervision du back-office. Il couvre la référence et la période de suivi choisie, et suit les changements de période. Bande violette : intervalle de prédiction à 95 % de chaque période. Barres du réel : turquoise sur la référence, rouge au-dessus de l'intervalle, vert en dessous, gris dans l'intervalle. Survol : attendu ± incertitude et écart en %. Le graphique « Consommation réelle vs attendue » (période de suivi glissable, écart cumulé) est conservé au-dessus.
