@@ -167,6 +167,8 @@ I18n.add('en', {
   // Monitoring
   "Aucun IPE enregistré. Crée-en un dans l'onglet « Modèle &amp; SER ».": 'No EnPI saved. Create one in the “Model &amp; baseline” tab.',
   'Supprimer cet IPE': 'Delete this EnPI',
+  'Renommer cet IPE': 'Rename this EnPI',
+  "Nouveau nom de l'IPE :": 'New EnPI name:',
   'Supprimer cet IPE ?': 'Delete this EnPI?',
   "Charge des données dans l'onglet 1.": 'Load data in tab 1.',
   'Colonnes absentes des données chargées : {cols}': 'Columns missing from the loaded data: {cols}',

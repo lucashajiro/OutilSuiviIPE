@@ -1444,11 +1444,17 @@
             <span>R² ${fmt(m.stats.r2, 3)}</span>
           </div>
         </div>
+        <button class="link ren" data-ren="${m.id}" title="${esc(t('Renommer cet IPE'))}">✎</button>
         <button class="link" data-del="${m.id}" title="${esc(t('Supprimer cet IPE'))}">✕</button>
       </div>`).join('');
     box.querySelectorAll('.model-item').forEach(tr => tr.addEventListener('click', async e => {
-      const del = e.target.dataset.del;
-      if (del) {
+      const del = e.target.dataset.del, ren = e.target.dataset.ren;
+      if (ren) {
+        const m = state.models.find(x => x.id === ren); if (!m) return;
+        const name = prompt(t("Nouveau nom de l'IPE :"), m.name);
+        if (name == null || !name.trim() || name.trim() === m.name) return;
+        m.name = name.trim();
+      } else if (del) {
         if (!confirm(t('Supprimer cet IPE ?'))) return;
         state.models = state.models.filter(m => m.id !== del);
         if (state.activeModelId === del) state.activeModelId = filteredModels()[0]?.id || state.models[0]?.id || null;

@@ -188,6 +188,8 @@ td.tbad { color: var(--orange); background: rgba(223, 83, 39, 0.08); }
 .model-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .model-item.other-site .model-name, .model-item.other-site .model-meta { color: #9aa7b1; }
 .model-item .link { flex: none; }
+.model-item .link.ren { color: var(--muted); margin-right: -4px; }
+.model-item .link.ren:hover { color: var(--primary); }
 
 /* Suivi : zoom du graphique réel vs attendu */
 .zoom-bar { justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }

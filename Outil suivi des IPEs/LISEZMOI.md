@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.20.1)
+# IPE Builder – extension Chrome (prototype v0.20.2)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -199,3 +199,7 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 ## Correctif v0.20.1
 
 - Nom proposé pour un IPE : il suit la consommation et les facteurs du dernier calcul. Avant, le nom proposé au premier calcul restait affiché après un changement de consommation ou de facteurs (ex. un IPE « Chauffage résistif ~ DJU chauffage » enregistré sous le nom « CVC (kWh) – DJU climatisation »). Un nom saisi à la main est conservé.
+
+## v0.20.2
+
+- **Renommer un IPE** : bouton ✎ à côté de ✕ dans la liste « IPE enregistrés ». Le nouveau nom apparaît aussi dans la supervision du back-office.
