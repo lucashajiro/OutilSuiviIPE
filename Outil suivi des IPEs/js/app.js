@@ -210,6 +210,18 @@
     const tf = transformOf(k); if (!tf) return tk(k);
     return tfLabel(tf, ov[k] ?? tf.s);
   }
+  // Membre de droite de l'équation du modèle (texte brut) : constante + coefficient × terme…
+  function rhs(terms, coefs, intercept, lab) {
+    return terms.map((name, i) => {
+      const c = coefs[i];
+      if (intercept && i === 0) return smartFmt(c);
+      return `${i === 0 ? (c < 0 ? '−' : '') : (c < 0 ? ' − ' : ' + ')}${smartFmt(Math.abs(c))} × ${lab(name)}`;
+    }).join('').replace(/^ \+ /, '');
+  }
+  // Équation d'un IPE enregistré (formes non linéaires figées dans l'IPE)
+  const modelTerm = m => k => (m.transforms && m.transforms[k] ? tfLabel(m.transforms[k]) : colName(k));
+  const modelRhs = m => (m.coefs?.length ? rhs(m.terms || (m.intercept ? ['Constante'] : []).concat(m.factors), m.coefs, m.intercept, modelTerm(m))
+    : `f(${m.factors.map(modelTerm(m)).join(', ')})`);
   // Valeur d'un facteur, avec éventuellement un seuil testé à la place du seuil enregistré
   function fval(r, k, unit, ov) {
     if (ov && ov[k] != null) { const t = transformOf(k); if (t) return tfVal(t, val(r, t.base, unit), ov[k], r); }
@@ -1099,13 +1111,8 @@
     msg('model-msg', notes.length ? notes.join(' · ') + '.' : '');
     state.fit = fit;
     const u = UNITS[fit.unit].label;
-    const terms = res.terms.map((name, i) => {
-      if (res.intercept && i === 0) return smartFmt(res.coefs[i]);
-      const c = res.coefs[i];
-      return `${(i === 0 ? (c < 0 ? '−' : '') : (c < 0 ? ' − ' : ' + '))}${smartFmt(Math.abs(c))} × ${esc(termLabel(name))}`;
-    });
     $('model-eq').className = 'equation';
-    $('model-eq').innerHTML = `<b>${esc(label(fit.y))}</b> = ${terms.join('').replace(/^ \+ /, '')}`;
+    $('model-eq').innerHTML = `<b>${esc(label(fit.y))}</b> = ${esc(rhs(res.terms, res.coefs, res.intercept, termLabel))}`;
 
     const kpi = (lab, v, tip = '', ok) => `<div class="kpi ${ok === undefined ? '' : ok ? 'ok' : 'bad'}" title="${tip}"><div class="v">${v}</div><div class="l">${lab}</div></div>`;
     $('model-kpis').innerHTML =
@@ -1392,9 +1399,10 @@
     }
     // Liste compacte : nom sur une ligne (retour à la ligne si besoin), site · référence · R² en dessous
     box.innerHTML = list.map(m => `
-      <div class="model-item ${m.id === state.activeModelId ? 'active-model' : ''} ${sameSite(m) ? '' : 'other-site'}" data-id="${m.id}" title="${esc(colName(m.target))} = f(${esc(m.factors.map(f => colName(f, m.transforms)).join(', '))})">
+      <div class="model-item ${m.id === state.activeModelId ? 'active-model' : ''} ${sameSite(m) ? '' : 'other-site'}" data-id="${m.id}">
         <div class="model-main">
           <div class="model-name">${esc(m.name)}</div>
+          <div class="model-eq" title="${esc(colName(m.target))} = ${esc(modelRhs(m))}"><span class="muted">${esc(colName(m.target))} =</span> ${esc(modelRhs(m))}</div>
           <div class="model-meta">
             <span>${esc(m.site)}</span>
             <span>${periodLabel(m.refFrom, m.granularity)} → ${periodLabel(m.refTo, m.granularity)}</span>
@@ -1478,7 +1486,7 @@
     const att = rows.map((r, i) => { const fv = fvAt(i); return fv ? Stats.predict(m, fv) : NaN; });
     // Périodes à comparer (périodes exclues du tableau de données ignorées)
     const points = idx => idx.filter(i => !rows[i].excluded).map(i => ({ i, date: rows[i].date, reel: reel[i], fv: fvAt(i) }));
-    const formula = `${label(tk, unit)} = f(${m.factors.map(f => (tfs[f] ? tfLabel(tfs[f]) : colName(f))).join(', ')})`;
+    const formula = `${label(tk, unit)} = ${modelRhs(m)}`;
     // Nombre de périodes dont un facteur sort de la plage de la référence (extrapolation)
     const nExtrapolated = lines => (m.factorRange ? lines.filter(l => Object.entries(m.factorRange).some(([bk, [lo, hi]]) => { const v = val(rows[l.i], bk, unit); return v < lo - 1e-9 || v > hi + 1e-9; })).length : 0);
     const extrapolationNote = k => t('{n} période(s) avec un facteur hors de la plage de la référence : extrapolation, à interpréter avec prudence', { n: k }) + (Object.values(tfs).some(x => x.kind === 'carre') ? ' ' + t('(surtout avec un terme au carré)') : '');

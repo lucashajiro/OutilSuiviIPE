@@ -13,7 +13,7 @@ const IpeSupervision = (() => {
   const FONT = 'Roboto, Helvetica, Arial, sans-serif';
   const C = {
     brand: '#00B4B7', ref: '#00B4B7', expected: '#5731AC', band: 'rgba(87,49,172,0.13)', cum: '#212b36',
-    save: '#5cb85c', over: '#d9534f', text: '#424242', muted: '#8a8a8a', line: '#e0e0e0',
+    save: '#5cb85c', over: '#d9534f', inBand: '#a09da8', text: '#424242', muted: '#8a8a8a', line: '#e0e0e0',
   };
   const N_SHOW = { semaine: 53, mois: 25 };                       // périodes affichées sur le graphique
   const MONTHS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -178,7 +178,15 @@ const IpeSupervision = (() => {
       const dt = IpeModel.DAY_TYPES[t.kind];
       return dt ? `${t.base} × [${dt.label}]` : t.kind === 'seuil' ? `max(0, ${t.base} − ${frNum(t.s, 1)})` : `${t.base}²`;
     };
-    return m.factors.map(lab).join(', ');
+    // Mêmes arrondis que l'application (smartFmt)
+    const num = v => { const a = Math.abs(v); return frNum(v, a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 7); };
+    const coefs = m.coefs || [], terms = m.terms || (m.intercept ? ['Constante'] : []).concat(m.factors);
+    if (!coefs.length) return `f(${m.factors.map(lab).join(', ')})`;
+    return terms.map((name, i) => {
+      const c = coefs[i];
+      if (m.intercept && i === 0) return num(c);
+      return `${i === 0 ? (c < 0 ? '−' : '') : (c < 0 ? ' − ' : ' + ')}${num(Math.abs(c))} × ${lab(name)}`;
+    }).join('').replace(/^ + /, '');
   }
 
   async function render() {
@@ -201,7 +209,7 @@ const IpeSupervision = (() => {
 
     const pills = list.map(x => {
       const on = x.id === m.id, col = x.color || C.brand;
-      return `<button type="button" data-ipe="${esc(x.id)}" title="${esc(x.target)} = f(${esc(formula(x))})" style="border:1px solid ${col};background:${on ? col : '#fff'};color:${on ? '#fff' : C.text};border-radius:14px;padding:3px 11px;font-size:12px;cursor:pointer;font-family:${FONT}">${esc(x.name)}</button>`;
+      return `<button type="button" data-ipe="${esc(x.id)}" title="${esc(x.target)} = ${esc(formula(x))}" style="border:1px solid ${col};background:${on ? col : '#fff'};color:${on ? '#fff' : C.text};border-radius:14px;padding:3px 11px;font-size:12px;cursor:pointer;font-family:${FONT}">${esc(x.name)}</button>`;
     }).join('');
     const sub = `${list.length} IPE sur cette installation · IPE Builder`;
     const head = h4('Suivi des IPE', sub) + `<div class="edith-ipe-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px 13px">${pills}</div>`;
@@ -247,7 +255,7 @@ const IpeSupervision = (() => {
     const ref = `${periodLabel(dayIso(m.refFrom), m.granularity)} → ${periodLabel(dayIso(m.refTo), m.granularity)}`;
     const unit = UNIT_LABEL[m.unit || 'kWh'] || m.unit;
     return `<div style="font-size:12.5px;color:#616161;padding:0 0 6px 13px;line-height:1.6">
-      <b style="color:${C.text}">${esc(m.target)}</b> (${esc(unit)}) = f(${esc(formula(m))})<br>
+      <b style="color:${C.text}">${esc(m.target)}</b> (${esc(unit)}) = ${esc(formula(m))}<br>
       Pas ${gran} · référence ${ref} · R² ${s.r2 != null ? frNum(s.r2, 3) : 'n/d'} · CV(RMSE) ${s.cvrmse != null ? fmtPct(s.cvrmse, false) : 'n/d'} · ${s.n ?? '?'} périodes${res && res.ddRef != null && m.factors.some(f => /DJU/.test((m.transforms || {})[f]?.base || f)) ? ` · DJU base ${String(res.ddRef).replace('.', ',')} °C` : ''}</div>`;
   }
 
@@ -299,20 +307,22 @@ const IpeSupervision = (() => {
   function drawChart(canvas, m, res) {
     if (typeof Chart === 'undefined') return;
     const rows = res.rows.filter(r => r.a >= res.showFrom);
-    const u = m.unit || 'kWh', col = m.color || C.brand;
-    const refB = dayIso(m.refTo);
-    // Écart cumulé depuis la fin de la référence (périodes complètes avec réel et attendu)
-    let cum = 0;
-    const cumAll = new Map();
-    res.rows.forEach(r => { if (r.a > refB && !r.incomplete && r.reel != null && r.att != null) { cum += r.reel - r.att; cumAll.set(r.a, cum); } });
-    const barColor = r => {
-      if (r.inRef) return r.refExcluded ? '#d3dadf' : C.ref;
+    const u = m.unit || 'kWh';
+    // Couleur des barres du réel : référence, au-dessus / en dessous de l'intervalle de prédiction, dans l'intervalle
+    const barKind = r => {
+      if (r.inRef) return r.refExcluded ? 'refExcl' : 'ref';
       if (r.att != null && r.reel != null && r.pi != null) {
-        if (r.reel > r.att + r.pi) return C.over;
-        if (r.reel < r.att - r.pi) return C.save;
+        if (r.reel > r.att + r.pi) return 'over';
+        if (r.reel < r.att - r.pi) return 'save';
       }
-      return col;
+      return 'inBand';
     };
+    const KINDS = {
+      ref: ['Réel · référence', C.ref], refExcl: ['Réel · référence (exclu)', '#d3dadf'], inBand: ["Réel · dans l'intervalle", C.inBand],
+      over: ["Réel · au-dessus de l'intervalle", C.over], save: ["Réel · en dessous de l'intervalle", C.save],
+    };
+    const barColor = r => KINDS[barKind(r)][1];
+    const present = new Set(rows.filter(r => r.reel != null).map(barKind));
     const alpha = (c, a) => { const x = /^#([0-9a-f]{6})$/i.exec(c); if (!x) return c; const n = parseInt(x[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
     const scale = u === 'kWh' ? (v => (Math.abs(v) >= 1e4 ? frNum(v / 1e3, 0) + ' MWh' : frNum(v, 0) + ' kWh')) : (v => frNum(v, 1));
     state.chart = new Chart(canvas, {
@@ -323,7 +333,6 @@ const IpeSupervision = (() => {
           { type: 'line', label: 'Intervalle de prédiction 95 %', data: rows.map(r => (r.att != null && r.pi != null ? r.att - r.pi : null)), borderWidth: 0, pointRadius: 0, backgroundColor: C.band, fill: '-1', order: 4 },
           { type: 'line', label: 'Attendu (IPE)', data: rows.map(r => r.att), borderColor: C.expected, backgroundColor: C.expected, borderDash: [6, 4], borderWidth: 1.8, pointRadius: 1.5, tension: 0, order: 2 },
           { type: 'bar', label: 'Réel', data: rows.map(r => r.reel), backgroundColor: rows.map(r => alpha(barColor(r), r.incomplete ? 0.35 : 0.85)), order: 3 },
-          { type: 'line', label: 'Écart cumulé depuis la référence', data: rows.map(r => (cumAll.has(r.a) ? cumAll.get(r.a) : null)), borderColor: C.cum, backgroundColor: C.cum, borderWidth: 1.5, pointRadius: 1, tension: 0.2, yAxisID: 'y2', order: 1 },
         ],
       },
       options: {
@@ -331,7 +340,13 @@ const IpeSupervision = (() => {
         interaction: { mode: 'index', intersect: false },
         font: { family: FONT },
         plugins: {
-          legend: { position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 11, family: FONT }, filter: l => l.datasetIndex !== 0 } },
+          legend: { position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 11, family: FONT }, generateLabels: chart => {
+            // Une entrée par couleur de barre présente, puis l'attendu et l'intervalle
+            const base = Chart.defaults.plugins.legend.labels.generateLabels(chart);
+            const hidden = !chart.isDatasetVisible(3);
+            const real = Object.keys(KINDS).filter(k => present.has(k)).map(k => ({ text: KINDS[k][0], fillStyle: KINDS[k][1], strokeStyle: KINDS[k][1], lineWidth: 0, pointStyle: 'rect', hidden, datasetIndex: 3 }));
+            return [...real, ...base.filter(l => l.datasetIndex === 2 || l.datasetIndex === 1)];
+          } } },
           tooltip: {
             filter: it => it.datasetIndex >= 2,
             callbacks: {
@@ -340,7 +355,7 @@ const IpeSupervision = (() => {
                 const r = rows[it.dataIndex];
                 if (it.datasetIndex === 2) return `Attendu : ${fmtVal(r.att, u)}${r.pi != null ? ` ± ${fmtVal(r.pi, u)}` : ''}`;
                 if (it.datasetIndex === 3) return `Réel : ${fmtVal(r.reel, u)}${r.att != null && r.reel != null ? ` (${fmtPct((r.reel - r.att) / r.att)})` : ''}`;
-                return `Écart cumulé : ${fmtVal(it.raw, u, true)}`;
+                return null;
               },
             },
           },
@@ -348,7 +363,6 @@ const IpeSupervision = (() => {
         scales: {
           x: { grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0, font: { size: 10.5, family: FONT }, color: '#9e9e9e' } },
           y: { beginAtZero: true, grid: { color: '#efefef' }, ticks: { font: { size: 10.5, family: FONT }, color: '#9e9e9e', callback: scale } },
-          y2: { position: 'right', grid: { display: false }, ticks: { font: { size: 10.5, family: FONT }, color: C.cum, callback: scale }, title: { display: true, text: 'Écart cumulé', font: { size: 10.5, family: FONT }, color: C.cum } },
         },
       },
     });

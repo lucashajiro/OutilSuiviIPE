@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.17.0)
+# IPE Builder – extension Chrome (prototype v0.18.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -177,3 +177,8 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 
 - **Comparaison des combinaisons de facteurs** : tri par colonne (clic sur l'en-tête de R², R² ajusté, RMSE, CV(RMSE) ou Facteurs pour le nombre de facteurs ; second clic pour inverser), tri par R² ajusté décroissant par défaut. Filtres : nombre de facteurs, facteur présent, R² minimum, facteurs tous significatifs (|t| > 2), nombre de lignes affichées (20, 50 ou toutes). Le tri choisi est gardé d'un calcul à l'autre.
 - **IPE enregistrés** : la liste a la même hauteur que la carte « Période de suivi » et défile au-delà. Un filtre de site montre par défaut les IPE du site chargé (« Site chargé »), ou tous les sites, ou un site précis ; une recherche filtre par nom, site ou consommation. Au chargement de données d'un autre site, la liste revient sur ce site et sélectionne son dernier IPE.
+
+## Nouveautés v0.18
+
+- **Équation des IPE** : la liste « IPE enregistrés » affiche l'équation complète de chaque IPE (ex. `Pompes à chaleur (kWh) = 1 494,2 + 11,895 × DJU chauffage`), au lieu de `f(DJU chauffage)`. L'équation figure aussi dans la ligne d'information de l'onglet Suivi et dans la section « Suivi des IPE » de la supervision.
+- **Graphique de la supervision** : la courbe et l'axe « Écart cumulé » sont retirés (l'écart depuis la fin de la référence reste dans le tableau). La légende détaille les couleurs des barres du réel : référence (turquoise), dans l'intervalle de prédiction (gris), au-dessus (rouge), en dessous (vert). Seules les couleurs présentes sur le graphique sont listées. Les barres dans l'intervalle sont toujours grises, quelle que soit la couleur de l'usage, pour ne pas se confondre avec la référence.
