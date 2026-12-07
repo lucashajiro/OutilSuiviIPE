@@ -312,7 +312,7 @@ const IpeSupervision = (() => {
     const ref = `${periodLabel(dayIso(m.refFrom), m.granularity)} → ${periodLabel(dayIso(m.refTo), m.granularity)}`;
     const unit = UNIT_LABEL[m.unit || 'kWh'] || m.unit;
     return `<div style="font-size:12.5px;color:#616161;padding:0 0 6px 13px;line-height:1.6">
-      <b style="color:${C.text}">${esc(T(m.target))}</b>${m.target.includes(`(${unit})`) ? '' : ` (${esc(unit)})`} =${esc(formula(m))}<br>
+      <b style="color:${C.text}">${esc(T(m.target))}</b>${m.target.includes(`(${unit})`) ? '' : ` (${esc(unit)})`} = ${esc(formula(m))}<br>
       ${esc(T('Pas {g} · référence {ref} · R² {r2} · CV(RMSE) {cv} · {n} périodes', { g: gran, G: gran.charAt(0).toUpperCase() + gran.slice(1), ref, r2: s.r2 != null ? frNum(s.r2, 3) : T('n/d'), cv: s.cvrmse != null ? fmtPct(s.cvrmse, false) : T('n/d'), n: s.n ?? '?' }))}${res && res.ddRef != null && m.factors.some(f => /DJU/.test((m.transforms || {})[f]?.base || f)) ? ` · ${esc(T('DJU base {t} °C', { t: frNum(+res.ddRef, String(res.ddRef).includes('.') ? 1 : 0) }))}` : ''}</div>`;
   }
 
