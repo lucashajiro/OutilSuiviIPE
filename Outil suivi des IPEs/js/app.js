@@ -146,6 +146,13 @@
     if (!ds.site.schedule) ds.site.schedule = defaultSite().schedule;
     if (!ds.excl) ds.excl = {};
     if (!ds.unit || !unitAvailable(ds.unit)) ds.unit = 'kWh';
+    // Colonnes ajoutées par l'utilisateur (« Ajouter des colonnes ») : valeurs par début de période, au pas où elles ont été importées
+    if (!ds.added) ds.added = [];
+    ds.columns = ds.columns.filter(c => !c.added);
+    ds.added.filter(a => a.gran === ds.granularity && !ds.columns.some(c => c.key === a.key)).forEach(a => {
+      ds.columns.push({ key: a.key, type: a.type, added: true, sid: 'added:' + a.key, color: a.color || null });
+      ds.rows.forEach(r => { r.values[a.key] = a.values[r.date] ?? null; });
+    });
     // Consommations combinées (somme de plusieurs usages)
     if (!ds.combos) ds.combos = [];
     ds.columns = ds.columns.filter(c => !c.combo);
@@ -288,6 +295,59 @@
     };
   }
 
+  // Ajout de colonnes (facteurs d'influence propres à l'utilisateur : occupation, production, DJU d'une autre station…)
+  // aux données chargées. Chaque ligne du fichier va dans la période des données qui contient sa date ;
+  // un fichier plus fin que les données (ex. journalier pour des données mensuelles) est refusé, faute de savoir
+  // s'il faut sommer ou moyenner. Une colonne ajoutée du même nom est remplacée.
+  async function addColumns(text) {
+    const ds = state.ds;
+    if (!ds) throw new Error(t("Charge d'abord des données : les colonnes s'ajoutent aux données chargées."));
+    const { ds: add, warning } = parseCSV(text);
+    const keys = add.columns.map(c => c.key);
+    const taken = keys.filter(k => ds.columns.some(c => c.key === k && !c.added));
+    if (taken.length === keys.length) throw new Error(t('Colonnes déjà présentes dans les données : {list}. Renomme-les dans le fichier.', { list: taken.join(', ') }));
+    // Fichier plus large que les données (ex. mensuel pour des données journalières) : une seule période sur ~30 recevrait la valeur
+    const rank = { jour: 0, semaine: 1, mois: 2 };
+    if (add.rows.length > 1 && rank[add.granularity] > rank[ds.granularity]) {
+      throw new Error(t('Le fichier est au pas « {f} » et les données au pas « {g} » : le fichier doit être au même pas de temps que les données.', { f: granName(add.granularity), g: granName(ds.granularity) }));
+    }
+    // Période des données contenant chaque date du fichier
+    const periods = ds.rows.map(r => [r.date, Stats.iso(Stats.periodEnd(r.date, ds.granularity))]);
+    const at = {}; let outside = 0;
+    for (const r of add.rows) {
+      const p = periods.find(([a, b]) => r.date >= a && r.date <= b);
+      if (!p) { outside++; continue; }
+      if (at[p[0]]) throw new Error(t('Plusieurs lignes du fichier tombent dans la même période ({p}) : le fichier doit être au même pas de temps que les données ({g}).', { p: periodLabel(p[0]), g: granName(ds.granularity) }));
+      at[p[0]] = r.values;
+    }
+    const n = Object.keys(at).length;
+    if (!n) throw new Error(t('Aucune date du fichier ne tombe dans la période des données ({from} → {to}).', { from: periodLabel(ds.rows[0].date), to: periodLabel(ds.rows.at(-1).date) }));
+    const done = keys.filter(k => !taken.includes(k));
+    done.forEach(k => {
+      const values = {};
+      Object.entries(at).forEach(([d, v]) => { if (v[k] != null && isFinite(v[k])) values[d] = v[k]; });
+      const old = ds.added.find(a => a.key === k && a.gran === ds.granularity);
+      if (old) old.values = values;
+      else ds.added.push({ key: k, type: 'facteur', gran: ds.granularity, values });
+    });
+    enrich(); await saveDs(); renderAll(false);
+    const missing = ds.rows.filter(r => !at[r.date]).length;
+    msg('import-msg', [
+      t('{n} colonne(s) ajoutée(s) : {list}.', { n: done.length, list: done.map(quote).join(', ') }),
+      t("Rôle proposé : facteur d'influence (modifiable dans le tableau des colonnes)."),
+      missing ? t('{n} période(s) des données sans valeur dans le fichier.', { n: missing }) : '',
+      outside ? t('{n} ligne(s) du fichier hors de la période des données, ignorée(s).', { n: outside }) : '',
+      taken.length ? t('Colonnes déjà présentes, non ajoutées : {list}.', { list: taken.join(', ') }) : '',
+      warning,
+    ].filter(Boolean).join(' '), 'ok');
+  }
+  async function removeAddedColumn(key) {
+    const ds = state.ds;
+    ds.added = ds.added.filter(a => !(a.key === key && a.gran === ds.granularity));
+    ds.rows.forEach(r => { delete r.values[key]; });
+    enrich(); await saveDs(); renderAll(false);
+  }
+
   async function loadDataset(ds, note = '', info = '', keepTab = false) {
     if (!ds.granularity) ds.granularity = guessGranularity(ds.rows.map(r => r.date));
     if (!ds.site) ds.site = defaultSite();
@@ -314,6 +374,8 @@
     if (same && prev.transforms && prev.transforms.length) {
       ds.transforms = prev.transforms.filter(t => ds.columns.some(c => c.key === t.base) || DERIVED.includes(t.base));
     }
+    // Colonnes ajoutées (occupation, production…) : reprises à chaque nouvel import de la même installation
+    if (same && prev.added && prev.added.length) ds.added = prev.added;
     if (same && prev.combos && prev.combos.length) {
       ds.combos = prev.combos.map(cb => {
         const parts = cb.parts.map(k => {
@@ -440,18 +502,20 @@
     $('ds-name').value = ds.name;
     $('ds-gran').value = ds.granularity;
 
-    $('col-table').innerHTML = `<tr><th>${t('Colonne')}</th><th>${t('Rôle')}</th></tr>` + ds.columns.map((c, i) => `
-      <tr><td>${esc(colName(c.key))}${c.derived ? ` <span class="muted">${t('(calculé)')}</span>` : c.combo ? ` <span class="muted">${t('(combinée)')}</span>` : c.transform ? ` <span class="muted">(${esc(termLabel(c.key))})</span>` : ''}</td><td>
+    $('col-table').innerHTML = `<tr><th>${t('Colonne')}</th><th>${t('Rôle')}</th><th></th></tr>` + ds.columns.map((c, i) => `
+      <tr><td>${esc(colName(c.key))}${c.derived ? ` <span class="muted">${t('(calculé)')}</span>` : c.combo ? ` <span class="muted">${t('(combinée)')}</span>` : c.added ? ` <span class="muted">${t('(ajoutée)')}</span>` : c.transform ? ` <span class="muted">(${esc(termLabel(c.key))})</span>` : ''}</td><td>
         <select data-col="${i}">
           <option value="conso" ${c.type === 'conso' ? 'selected' : ''}>${t('Consommation')}</option>
           <option value="facteur" ${c.type === 'facteur' ? 'selected' : ''}>${t("Facteur d'influence")}</option>
           <option value="ignore" ${c.type === 'ignore' ? 'selected' : ''}>${t('Ignorer')}</option>
-        </select></td></tr>`).join('');
+        </select></td><td>${c.added ? `<button class="link" data-rm="${esc(c.key)}" title="${esc(t('Supprimer cette colonne ajoutée'))}">✕</button>` : ''}</td></tr>`).join('');
     $('col-table').querySelectorAll('select').forEach(s => s.addEventListener('change', async () => {
       const c = ds.columns[+s.dataset.col]; c.type = s.value;
       if (c.combo) { const cb = ds.combos.find(x => x.key === c.key); if (cb) cb.type = s.value; }
+      if (c.added) ds.added.filter(a => a.key === c.key).forEach(a => { a.type = s.value; });
       await saveDs(); renderAll(false);
     }));
+    $('col-table').querySelectorAll('button[data-rm]').forEach(b => b.addEventListener('click', () => removeAddedColumn(b.dataset.rm)));
     renderCombos();
 
     const keys = cols();
@@ -2092,6 +2156,14 @@
       try { const { ds, warning } = parseCSV(await f.text(), f.name.replace(/\.\w+$/, '')); await loadDataset(ds, warning); }
       catch (err) { msg('import-msg', err.message, 'err'); }
       e.target.value = '';
+    });
+    $('file-add-csv').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { await addColumns(await f.text()); } catch (err) { msg('import-msg', err.message, 'err'); }
+      e.target.value = '';
+    });
+    $('btn-paste-add').addEventListener('click', async () => {
+      try { await addColumns($('paste-area').value); } catch (err) { msg('import-msg', err.message, 'err'); }
     });
     $('btn-paste').addEventListener('click', async () => {
       try { const { ds, warning } = parseCSV($('paste-area').value, $('ds-name').value || t('Site importé')); await loadDataset(ds, warning); }

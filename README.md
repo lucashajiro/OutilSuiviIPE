@@ -2,7 +2,7 @@
 
 Extension Chrome pour **construire et suivre des Indicateurs de Performance Énergétique (IPE)** à partir des données du dashboard Smart Impulse ou d'un fichier CSV : corrélations, modèle de régression (situation énergétique de référence, SER), puis suivi réel vs attendu et calcul des économies.
 
-Version actuelle : **0.20.2** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
+Version actuelle : **0.21.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
 
 ## Installation
 
@@ -55,11 +55,21 @@ Date;Chauffage;Éclairage;DJU chauffage
 2024-02-01;10800;3100;320
 ```
 
+### Ajouter ses propres facteurs d'influence
+
+Le bouton **Ajouter des colonnes (CSV)** (ou **Ajouter aux données chargées** sous le tableau collé) complète les données déjà chargées, par exemple depuis le dashboard, avec des colonnes d'un fichier : occupation, production, DJU d'une autre station… Même format que ci-dessus. Le fichier doit être au même pas de temps que les données : chaque ligne va dans la période qui contient sa date. Les colonnes ajoutées sont des facteurs d'influence par défaut, supprimables (✕) dans le tableau des colonnes, et reprises aux imports suivants de la même installation. « Importer un CSV » remplace au contraire toutes les données.
+
+```csv
+Date;Occupation (pers.);Production (t)
+01/2024;420;1250
+02/2024;435;1310
+```
+
 ## Parcours dans l'application
 
 | Onglet | Rôle |
 |---|---|
-| **Données** | Import, rôle des colonnes, exclusion de périodes, consommations combinées (ex. chauffage + ventilation = CVC). Les jours ouvrés, non ouvrés, de relance et calendaires et les heures d'ouverture sont calculés automatiquement, jours fériés du pays compris. |
+| **Données** | Import, ajout de colonnes (facteurs d'influence propres) aux données chargées, rôle des colonnes, exclusion de périodes, consommations combinées (ex. chauffage + ventilation = CVC). Les jours ouvrés, non ouvrés, de relance et calendaires et les heures d'ouverture sont calculés automatiquement, jours fériés du pays compris. |
 | **Corrélations** | Matrice des R² entre consommations et variables. Nuage de points lié au graphique temporel, régression linéaire, à seuil ou quadratique, exclusion de points, filtre k × RMSE. |
 | **Modèle & SER** | Régression multiple sur la période de référence, avec t de Student, p-value, RMSE, CV(RMSE), NMBE et test F. Facteurs non linéaires (seuil `max(0, X − s)`, `X²`, répartition par type de jour : ouvré, non ouvré, relance). Test de toutes les combinaisons. Validation selon IPMVP, ISO 50001/50006 ou ASHRAE Guideline 14. Enregistrement de l'IPE. |
 | **Suivi** | Comparaison réel vs attendu sur une période de suivi, économies par période et cumulées, incertitude à 95 %, alerte d'extrapolation. Export CSV (format Excel français) et export/import des IPE et des actions en JSON. |

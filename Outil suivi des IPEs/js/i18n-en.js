@@ -218,4 +218,9 @@ I18n.add('en', {
   "Site exemple – Bureaux Paris": "Example site – Paris offices",
   "Réel, attendu et intervalle de prédiction": "Actual, expected and prediction interval",
   "Référence et période de suivi. Bande violette = intervalle de prédiction à 95 % de chaque période. Barres = consommation réelle : turquoise sur la référence, rouge au-dessus de l'intervalle, vert en dessous, gris dans l'intervalle (écart non significatif).": "Baseline and reporting period. Purple band = 95 % prediction interval of each period. Bars = actual consumption: turquoise on the baseline, red above the interval, green below, grey within the interval (deviation not significant).",
+  // Ajout de colonnes aux données chargées (v0.21)
+  "Ajoute les colonnes d'un fichier (occupation, production, DJU d'une autre station…) aux données déjà chargées, en associant les lignes par date": "Adds the columns of a file (occupancy, production, degree days from another weather station…) to the data already loaded, matching rows by date",
+  "Ajouter des colonnes (CSV)": "Add columns (CSV)",
+  "Ajouter aux données chargées": "Add to the loaded data",
+  "« Importer » remplace les données. « Ajouter » complète les données chargées (ex. depuis le dashboard) avec tes propres facteurs d'influence (occupation, production…). Le fichier doit être au même pas de temps que les données : chaque ligne va dans la période qui contient sa date. Les colonnes ajoutées sont reprises aux imports suivants de la même installation.": "“Import” replaces the data. “Add” completes the loaded data (e.g. from the dashboard) with your own relevant variables (occupancy, production…). The file must have the same time step as the data: each row goes in the period that contains its date. Added columns are kept on later imports of the same installation.",
 });

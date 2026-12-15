@@ -43,12 +43,17 @@
           <div class="row">
             <button id="btn-sample" class="secondary">Charger l'exemple</button>
             <label class="button secondary">Importer un CSV<input type="file" id="file-csv" accept=".csv,.txt" hidden></label>
+            <label class="button secondary" title="Ajoute les colonnes d'un fichier (occupation, production, DJU d'une autre station…) aux données déjà chargées, en associant les lignes par date">Ajouter des colonnes (CSV)<input type="file" id="file-add-csv" accept=".csv,.txt" hidden></label>
           </div>
           <details>
             <summary>… ou coller un tableau (depuis Excel)</summary>
             <textarea id="paste-area" rows="6" placeholder="Date;Général (kWh);DJU chauffage&#10;01/2024;45210;380"></textarea>
-            <button id="btn-paste">Importer le texte collé</button>
+            <div class="row">
+              <button id="btn-paste">Importer le texte collé</button>
+              <button id="btn-paste-add" class="secondary">Ajouter aux données chargées</button>
+            </div>
           </details>
+          <p class="muted small">« Importer » remplace les données. « Ajouter » complète les données chargées (ex. depuis le dashboard) avec tes propres facteurs d'influence (occupation, production…). Le fichier doit être au même pas de temps que les données : chaque ligne va dans la période qui contient sa date. Les colonnes ajoutées sont reprises aux imports suivants de la même installation.</p>
           <div class="row">
             <label>Nom du site <input id="ds-name" type="text"></label>
             <label>Pas de temps

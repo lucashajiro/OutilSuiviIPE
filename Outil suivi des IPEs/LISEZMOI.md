@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.20.2)
+# IPE Builder – extension Chrome (prototype v0.21.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -203,3 +203,11 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 ## v0.20.2
 
 - **Renommer un IPE** : bouton ✎ à côté de ✕ dans la liste « IPE enregistrés ». Le nouveau nom apparaît aussi dans la supervision du back-office.
+
+## Nouveautés v0.21
+
+- **Ajouter ses propres facteurs d'influence aux données chargées** (onglet Données) : bouton « Ajouter des colonnes (CSV) », ou « Ajouter aux données chargées » sous le tableau collé. Les colonnes du fichier (occupation, production, DJU d'une autre station…) complètent les données déjà chargées, par exemple depuis le dashboard, au lieu de les remplacer.
+  - Même format qu'un import : première colonne = date, puis des valeurs numériques.
+  - Chaque ligne va dans la période des données qui contient sa date. Le fichier doit être au même pas de temps que les données : un fichier plus fin (plusieurs lignes dans une même période) ou plus large (mensuel pour des données journalières) est refusé.
+  - Les colonnes ajoutées sont des facteurs d'influence par défaut (rôle modifiable), marquées « (ajoutée) » et supprimables (✕) dans le tableau des colonnes. Une colonne ajoutée du même nom est remplacée ; une colonne déjà présente dans les données importées n'est pas ajoutée.
+  - Elles sont conservées et réappliquées aux imports suivants de la même installation, au pas de temps où elles ont été ajoutées.

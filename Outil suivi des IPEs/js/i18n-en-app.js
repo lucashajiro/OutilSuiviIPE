@@ -318,4 +318,17 @@ I18n.add('en', {
   'Installation introuvable sur cette page de supervision (page pas encore chargée ?).': 'Installation not found on this supervision page (page not loaded yet?).',
   "Installation introuvable : ouvre une page d'un site du dashboard.": 'Installation not found: open a site page of the dashboard.',
   "Ouvre une page d'un site du dashboard (l'adresse doit contenir l'identifiant du site).": 'Open a site page of the dashboard (the address must contain the site identifier).',
+  // Ajout de colonnes aux données chargées (v0.21)
+  "Charge d'abord des données : les colonnes s'ajoutent aux données chargées.": "Load data first: the columns are added to the loaded data.",
+  "Colonnes déjà présentes dans les données : {list}. Renomme-les dans le fichier.": "Columns already in the data: {list}. Rename them in the file.",
+  "Le fichier est au pas « {f} » et les données au pas « {g} » : le fichier doit être au même pas de temps que les données.": "The file's time step is “{f}” and the data's is “{g}”: the file must have the same time step as the data.",
+  "Plusieurs lignes du fichier tombent dans la même période ({p}) : le fichier doit être au même pas de temps que les données ({g}).": "Several rows of the file fall in the same period ({p}): the file must have the same time step as the data ({g}).",
+  "Aucune date du fichier ne tombe dans la période des données ({from} → {to}).": "No date of the file falls within the data's period ({from} → {to}).",
+  "{n} colonne(s) ajoutée(s) : {list}.": "{n} column(s) added: {list}.",
+  "Rôle proposé : facteur d'influence (modifiable dans le tableau des colonnes).": "Suggested role: relevant variable (can be changed in the columns table).",
+  "{n} période(s) des données sans valeur dans le fichier.": "{n} period(s) of the data have no value in the file.",
+  "{n} ligne(s) du fichier hors de la période des données, ignorée(s).": "{n} row(s) of the file outside the data's period, ignored.",
+  "Colonnes déjà présentes, non ajoutées : {list}.": "Columns already present, not added: {list}.",
+  "(ajoutée)": "(added)",
+  "Supprimer cette colonne ajoutée": "Remove this added column",
 });
