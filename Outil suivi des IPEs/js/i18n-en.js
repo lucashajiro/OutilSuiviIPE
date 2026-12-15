@@ -176,12 +176,9 @@ I18n.add('en', {
   "dépôt introuvable (est-il bien public ?)": "repository not found (is it public?)",
   "limite de requêtes GitHub atteinte, réessayer dans une heure": "GitHub request limit reached, try again in an hour",
   "GitHub a répondu {s}": "GitHub answered {s}",
-  "Sélectionne le dossier « {dir} » (ou le dossier qui le contient), puis autorise la modification. Ce choix est mémorisé.":
-    "Select the “{dir}” folder (or the folder containing it), then allow changes. This choice is remembered.",
-  "« {name} » ne contient pas l'extension (manifest.json introuvable, même dans ses sous-dossiers)":
-    "“{name}” does not contain the extension (manifest.json not found, even in its subfolders)",
-  "« {name} » contient une ancienne copie (version {old}) alors que Chrome utilise la version {v} : choisis le dossier indiqué dans chrome://extensions → Détails → Chargée depuis":
-    "“{name}” holds an older copy (version {old}) while Chrome runs version {v}: choose the folder shown in chrome://extensions → Details → Loaded from",
+  "Sélectionne le dossier « {dir} » (celui qui contient manifest.json), puis autorise la modification. Ce choix est mémorisé.":
+    "Select the “{dir}” folder (the one containing manifest.json), then allow changes. This choice is remembered.",
+  "ce dossier n'est pas celui de l'extension (manifest.json absent ou différent)": "this is not the extension's folder (manifest.json missing or different)",
   "Recherche de la dernière version…": "Looking for the latest version…",
   "liste de fichiers GitHub incomplète": "incomplete GitHub file list",
   "manifest.json introuvable dans « {dir} » sur GitHub": "manifest.json not found in “{dir}” on GitHub",
@@ -226,9 +223,4 @@ I18n.add('en', {
   "Ajouter des colonnes (CSV)": "Add columns (CSV)",
   "Ajouter aux données chargées": "Add to the loaded data",
   "« Importer » remplace les données. « Ajouter » complète les données chargées (ex. depuis le dashboard) avec tes propres facteurs d'influence (occupation, production…). Le fichier doit être au même pas de temps que les données : chaque ligne va dans la période qui contient sa date. Les colonnes ajoutées sont reprises aux imports suivants de la même installation.": "“Import” replaces the data. “Add” completes the loaded data (e.g. from the dashboard) with your own relevant variables (occupancy, production…). The file must have the same time step as the data: each row goes in the period that contains its date. Added columns are kept on later imports of the same installation.",
-  // Écriture bloquée pendant la mise à jour (v0.21.2)
-  "Écriture de {f} refusée par Chrome ou l'antivirus de Windows ({e}).": "Writing {f} was refused by Chrome or the Windows antivirus ({e}).",
-  "{n} fichier(s) déjà remplacé(s) n'ont pas pu être remis à l'état d'origine : mets à jour à la main.": "{n} file(s) already replaced could not be restored: update manually.",
-  "Aucun fichier modifié, la version {v} reste installée.": "No file changed, version {v} is still installed.",
-  "Mise à jour manuelle : « git pull » dans le clone, ou ZIP téléchargé depuis GitHub, puis recharger l'extension.": "Manual update: “git pull” in the clone, or a ZIP downloaded from GitHub, then reload the extension.",
 });

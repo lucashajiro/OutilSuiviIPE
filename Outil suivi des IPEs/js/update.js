@@ -94,91 +94,26 @@
     await w.close();
   }
 
-  // Manifest du dossier s'il contient une copie de cette extension, sinon null
-  async function readManifest(dir) {
+  // Vérifie que le dossier est bien celui de cette extension
+  async function isExtensionDir(dir) {
     const m = await readFile(dir, 'manifest.json');
-    if (!m) return null;
-    try {
-      const j = JSON.parse(new TextDecoder().decode(m));
-      return j.name === chrome.runtime.getManifest().name ? j : null;
-    } catch { return null; }
-  }
-
-  // Le dossier choisi s'il contient l'extension, sinon le premier sous-dossier qui la contient,
-  // jusqu'à 2 niveaux : la racine du dépôt, ou OutilSuiviIPE-main/OutilSuiviIPE-main d'un ZIP GitHub
-  async function findExtensionDir(dir, depth = 2) {
-    if (await readManifest(dir)) return dir;
-    if (!depth) return null;
-    const subs = [];
-    try {
-      for await (const h of dir.values()) if (h.kind === 'directory' && !h.name.startsWith('.')) subs.push(h);
-    } catch { return null; }
-    subs.sort((a, b) => (b.name === DIR) - (a.name === DIR)); // « Outil suivi des IPEs » en premier
-    for (const s of subs) {
-      const found = await findExtensionDir(s, depth - 1);
-      if (found) return found;
-    }
-    return null;
-  }
-
-  // Une copie plus ancienne que la version lancée par Chrome n'est pas le dossier chargé
-  // (ex. un ancien téléchargement) : la mettre à jour ne changerait rien à l'extension utilisée
-  async function isOlderCopy(dir) {
-    const m = await readManifest(dir);
-    return !m || cmpVersion(m.version, localVersion()) < 0;
+    if (!m) return false;
+    try { return JSON.parse(new TextDecoder().decode(m)).name === chrome.runtime.getManifest().name; } catch { return false; }
   }
 
   async function getDir() {
     let dir = await loadHandle();
     if (dir && (await dir.queryPermission({ mode: 'readwrite' })) !== 'granted' &&
         (await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') dir = null;
-    if (dir && (await isOlderCopy(dir))) dir = null; // dossier mémorisé déplacé, supprimé ou mauvais
+    if (dir && !(await isExtensionDir(dir))) dir = null;
     if (!dir) {
       // Pas d'alert() ici : la boîte de dialogue consomme le clic et Chrome refuse ensuite le sélecteur
-      setStatus(t('Sélectionne le dossier « {dir} » (ou le dossier qui le contient), puis autorise la modification. Ce choix est mémorisé.', { dir: DIR }));
-      const picked = await window.showDirectoryPicker({ id: 'ipe-extension', mode: 'readwrite' });
-      dir = await findExtensionDir(picked);
-      if (!dir) throw new Error(t("« {name} » ne contient pas l'extension (manifest.json introuvable, même dans ses sous-dossiers)", { name: picked.name }));
-      const m = await readManifest(dir);
-      if (cmpVersion(m.version, localVersion()) < 0) {
-        throw new Error(t("« {name} » contient une ancienne copie (version {old}) alors que Chrome utilise la version {v} : choisis le dossier indiqué dans chrome://extensions → Détails → Chargée depuis", { name: dir.name, old: m.version, v: localVersion() }));
-      }
+      setStatus(t('Sélectionne le dossier « {dir} » (celui qui contient manifest.json), puis autorise la modification. Ce choix est mémorisé.', { dir: DIR }));
+      dir = await window.showDirectoryPicker({ id: 'ipe-extension', mode: 'readwrite' });
+      if (!(await isExtensionDir(dir))) throw new Error(t("ce dossier n'est pas celui de l'extension (manifest.json absent ou différent)"));
       await saveHandle(dir);
     }
     return dir;
-  }
-
-  // Écriture des fichiers. Chrome fait analyser chaque fichier écrit (Safe Browsing, antivirus de Windows) ;
-  // un fichier refusé fait échouer l'écriture (AbortError, comme une annulation). On s'arrête alors et on remet
-  // les fichiers déjà remplacés dans leur état d'origine, pour ne pas laisser un mélange de deux versions.
-  async function install(dir, files) {
-    const done = [];
-    for (const f of files) {
-      try { await writeFile(dir, f.path, f.bytes); done.push(f); }
-      catch (e) {
-        let restored = 0;
-        for (const g of done.reverse()) {
-          try {
-            if (g.old) await writeFile(dir, g.path, g.old);
-            else {
-              const parts = g.path.split('/');
-              let d = dir;
-              for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
-              await d.removeEntry(parts.at(-1));
-            }
-            restored++;
-          } catch { /* fichier laissé dans la nouvelle version */ }
-        }
-        const left = done.length - restored;
-        const err = new Error(
-          t("Écriture de {f} refusée par Chrome ou l'antivirus de Windows ({e}).", { f: f.path, e: (e && (e.message || e.name)) || e }) + ' ' +
-          (left ? t('{n} fichier(s) déjà remplacé(s) n\'ont pas pu être remis à l\'état d\'origine : mets à jour à la main.', { n: left })
-                : t('Aucun fichier modifié, la version {v} reste installée.', { v: localVersion() })) + ' ' +
-          t('Mise à jour manuelle : « git pull » dans le clone, ou ZIP téléchargé depuis GitHub, puis recharger l\'extension.'));
-        err.name = 'WriteBlocked';
-        throw err;
-      }
-    }
   }
 
   // ---------- Mise à jour ----------
@@ -204,7 +139,7 @@
       const changed = [];
       for (const f of remote) {
         const local = await readFile(dir, f.path);
-        if (!local || ((await gitSha(local)) !== f.sha && (await gitSha(toLF(local))) !== f.sha)) changed.push({ ...f, old: local });
+        if (!local || ((await gitSha(local)) !== f.sha && (await gitSha(toLF(local))) !== f.sha)) changed.push(f);
       }
       if (!changed.length) { setStatus(t('À jour (version {v})', { v: localVersion() }), 'ok'); return; }
 
@@ -243,7 +178,7 @@
 
       setStatus(t('Installation…'));
       files.sort((a, b) => (a.path === 'manifest.json') - (b.path === 'manifest.json')); // manifest en dernier
-      await install(dir, files);
+      for (const f of files) await writeFile(dir, f.path, f.bytes);
 
       setStatus(t('Version {nv} installée, redémarrage…', { nv: newVersion }), 'ok');
       await chrome.storage.local.set({ reopenAfterUpdate: true }); // background.js rouvre l'application

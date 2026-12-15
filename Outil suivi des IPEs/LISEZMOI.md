@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.21.2)
+# IPE Builder – extension Chrome (prototype v0.21.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -211,13 +211,3 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
   - Chaque ligne va dans la période des données qui contient sa date. Le fichier doit être au même pas de temps que les données : un fichier plus fin (plusieurs lignes dans une même période) ou plus large (mensuel pour des données journalières) est refusé.
   - Les colonnes ajoutées sont des facteurs d'influence par défaut (rôle modifiable), marquées « (ajoutée) » et supprimables (✕) dans le tableau des colonnes. Une colonne ajoutée du même nom est remplacée ; une colonne déjà présente dans les données importées n'est pas ajoutée.
   - Elles sont conservées et réappliquées aux imports suivants de la même installation, au pas de temps où elles ont été ajoutées.
-
-## Correctif v0.21.1
-
-- Bouton « Mettre à jour » : le choix du dossier accepte aussi le dossier qui contient « Outil suivi des IPEs » (la racine du dépôt, ou le dossier d'un ZIP téléchargé depuis GitHub) ; le bon sous-dossier est trouvé automatiquement, jusqu'à deux niveaux.
-- Une copie plus ancienne que la version utilisée par Chrome (ex. un ancien téléchargement) est refusée, avec le chemin à choisir. Un dossier mémorisé dans ce cas est oublié et redemandé.
-- Les messages d'erreur indiquent le nom du dossier choisi.
-
-## Correctif v0.21.2
-
-- Bouton « Mettre à jour » : quand Chrome ou l'antivirus de Windows refuse d'écrire un fichier, le message l'indique (« Écriture de … refusée ») au lieu de « Mise à jour annulée ». La mise à jour s'arrête et les fichiers déjà remplacés sont remis dans leur état d'origine, pour ne pas laisser un mélange de deux versions. Mettre alors à jour à la main : « git pull » dans le clone, ou ZIP téléchargé depuis GitHub, puis recharger l'extension.

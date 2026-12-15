@@ -2,7 +2,7 @@
 
 Extension Chrome pour **construire et suivre des Indicateurs de Performance Énergétique (IPE)** à partir des données du dashboard Smart Impulse ou d'un fichier CSV : corrélations, modèle de régression (situation énergétique de référence, SER), puis suivi réel vs attendu et calcul des économies.
 
-Version actuelle : **0.21.2** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
+Version actuelle : **0.21.0** (prototype). Interface en français ou en anglais (choix sous le menu latéral). Tout fonctionne hors ligne, dans le navigateur, et aucune donnée n'est envoyée à un serveur. Seul le bouton de mise à jour contacte GitHub, pour télécharger le code.
 
 ## Installation
 
@@ -15,7 +15,7 @@ Version actuelle : **0.21.2** (prototype). Interface en français ou en anglais 
 
 À partir de la v0.10, le bouton **Mettre à jour** (sous le menu latéral) installe la dernière version publiée sur la branche `main` de ce dépôt, sans recharger l'extension à la main. Une pastille orange signale qu'une nouvelle version est disponible.
 
-1. Au premier clic, sélectionner le dossier `Outil suivi des IPEs`, ou le dossier qui le contient (la racine du dépôt ou du ZIP : le bouton trouve le bon sous-dossier), et autoriser Chrome à le modifier. Une copie plus ancienne que la version utilisée par Chrome est refusée. Ce choix est mémorisé, mais Chrome peut redemander l'autorisation d'une session à l'autre.
+1. Au premier clic, sélectionner le dossier `Outil suivi des IPEs` et autoriser Chrome à le modifier. Ce choix est mémorisé, mais Chrome peut redemander l'autorisation d'une session à l'autre.
 2. Le bouton compare chaque fichier local à GitHub, télécharge et vérifie les fichiers modifiés, puis demande confirmation avant d'écrire. Si la version locale est plus récente que GitHub, ou a le même numéro avec des fichiers différents, un avertissement signale que des modifications non publiées seront perdues.
 3. L'extension se recharge et l'application se rouvre. Les IPE enregistrés sont conservés.
 
