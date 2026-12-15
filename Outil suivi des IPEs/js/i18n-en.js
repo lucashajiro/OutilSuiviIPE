@@ -176,9 +176,12 @@ I18n.add('en', {
   "dépôt introuvable (est-il bien public ?)": "repository not found (is it public?)",
   "limite de requêtes GitHub atteinte, réessayer dans une heure": "GitHub request limit reached, try again in an hour",
   "GitHub a répondu {s}": "GitHub answered {s}",
-  "Sélectionne le dossier « {dir} » (celui qui contient manifest.json), puis autorise la modification. Ce choix est mémorisé.":
-    "Select the “{dir}” folder (the one containing manifest.json), then allow changes. This choice is remembered.",
-  "ce dossier n'est pas celui de l'extension (manifest.json absent ou différent)": "this is not the extension's folder (manifest.json missing or different)",
+  "Sélectionne le dossier « {dir} » (ou le dossier qui le contient), puis autorise la modification. Ce choix est mémorisé.":
+    "Select the “{dir}” folder (or the folder containing it), then allow changes. This choice is remembered.",
+  "« {name} » ne contient pas l'extension (manifest.json introuvable, même dans ses sous-dossiers)":
+    "“{name}” does not contain the extension (manifest.json not found, even in its subfolders)",
+  "« {name} » contient une ancienne copie (version {old}) alors que Chrome utilise la version {v} : choisis le dossier indiqué dans chrome://extensions → Détails → Chargée depuis":
+    "“{name}” holds an older copy (version {old}) while Chrome runs version {v}: choose the folder shown in chrome://extensions → Details → Loaded from",
   "Recherche de la dernière version…": "Looking for the latest version…",
   "liste de fichiers GitHub incomplète": "incomplete GitHub file list",
   "manifest.json introuvable dans « {dir} » sur GitHub": "manifest.json not found in “{dir}” on GitHub",

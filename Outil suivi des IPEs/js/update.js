@@ -94,23 +94,55 @@
     await w.close();
   }
 
-  // Vérifie que le dossier est bien celui de cette extension
-  async function isExtensionDir(dir) {
+  // Manifest du dossier s'il contient une copie de cette extension, sinon null
+  async function readManifest(dir) {
     const m = await readFile(dir, 'manifest.json');
-    if (!m) return false;
-    try { return JSON.parse(new TextDecoder().decode(m)).name === chrome.runtime.getManifest().name; } catch { return false; }
+    if (!m) return null;
+    try {
+      const j = JSON.parse(new TextDecoder().decode(m));
+      return j.name === chrome.runtime.getManifest().name ? j : null;
+    } catch { return null; }
+  }
+
+  // Le dossier choisi s'il contient l'extension, sinon le premier sous-dossier qui la contient,
+  // jusqu'à 2 niveaux : la racine du dépôt, ou OutilSuiviIPE-main/OutilSuiviIPE-main d'un ZIP GitHub
+  async function findExtensionDir(dir, depth = 2) {
+    if (await readManifest(dir)) return dir;
+    if (!depth) return null;
+    const subs = [];
+    try {
+      for await (const h of dir.values()) if (h.kind === 'directory' && !h.name.startsWith('.')) subs.push(h);
+    } catch { return null; }
+    subs.sort((a, b) => (b.name === DIR) - (a.name === DIR)); // « Outil suivi des IPEs » en premier
+    for (const s of subs) {
+      const found = await findExtensionDir(s, depth - 1);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  // Une copie plus ancienne que la version lancée par Chrome n'est pas le dossier chargé
+  // (ex. un ancien téléchargement) : la mettre à jour ne changerait rien à l'extension utilisée
+  async function isOlderCopy(dir) {
+    const m = await readManifest(dir);
+    return !m || cmpVersion(m.version, localVersion()) < 0;
   }
 
   async function getDir() {
     let dir = await loadHandle();
     if (dir && (await dir.queryPermission({ mode: 'readwrite' })) !== 'granted' &&
         (await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') dir = null;
-    if (dir && !(await isExtensionDir(dir))) dir = null;
+    if (dir && (await isOlderCopy(dir))) dir = null; // dossier mémorisé déplacé, supprimé ou mauvais
     if (!dir) {
       // Pas d'alert() ici : la boîte de dialogue consomme le clic et Chrome refuse ensuite le sélecteur
-      setStatus(t('Sélectionne le dossier « {dir} » (celui qui contient manifest.json), puis autorise la modification. Ce choix est mémorisé.', { dir: DIR }));
-      dir = await window.showDirectoryPicker({ id: 'ipe-extension', mode: 'readwrite' });
-      if (!(await isExtensionDir(dir))) throw new Error(t("ce dossier n'est pas celui de l'extension (manifest.json absent ou différent)"));
+      setStatus(t('Sélectionne le dossier « {dir} » (ou le dossier qui le contient), puis autorise la modification. Ce choix est mémorisé.', { dir: DIR }));
+      const picked = await window.showDirectoryPicker({ id: 'ipe-extension', mode: 'readwrite' });
+      dir = await findExtensionDir(picked);
+      if (!dir) throw new Error(t("« {name} » ne contient pas l'extension (manifest.json introuvable, même dans ses sous-dossiers)", { name: picked.name }));
+      const m = await readManifest(dir);
+      if (cmpVersion(m.version, localVersion()) < 0) {
+        throw new Error(t("« {name} » contient une ancienne copie (version {old}) alors que Chrome utilise la version {v} : choisis le dossier indiqué dans chrome://extensions → Détails → Chargée depuis", { name: dir.name, old: m.version, v: localVersion() }));
+      }
       await saveHandle(dir);
     }
     return dir;
