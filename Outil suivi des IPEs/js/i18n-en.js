@@ -226,4 +226,9 @@ I18n.add('en', {
   "Ajouter des colonnes (CSV)": "Add columns (CSV)",
   "Ajouter aux données chargées": "Add to the loaded data",
   "« Importer » remplace les données. « Ajouter » complète les données chargées (ex. depuis le dashboard) avec tes propres facteurs d'influence (occupation, production…). Le fichier doit être au même pas de temps que les données : chaque ligne va dans la période qui contient sa date. Les colonnes ajoutées sont reprises aux imports suivants de la même installation.": "“Import” replaces the data. “Add” completes the loaded data (e.g. from the dashboard) with your own relevant variables (occupancy, production…). The file must have the same time step as the data: each row goes in the period that contains its date. Added columns are kept on later imports of the same installation.",
+  // Écriture bloquée pendant la mise à jour (v0.21.2)
+  "Écriture de {f} refusée par Chrome ou l'antivirus de Windows ({e}).": "Writing {f} was refused by Chrome or the Windows antivirus ({e}).",
+  "{n} fichier(s) déjà remplacé(s) n'ont pas pu être remis à l'état d'origine : mets à jour à la main.": "{n} file(s) already replaced could not be restored: update manually.",
+  "Aucun fichier modifié, la version {v} reste installée.": "No file changed, version {v} is still installed.",
+  "Mise à jour manuelle : « git pull » dans le clone, ou ZIP téléchargé depuis GitHub, puis recharger l'extension.": "Manual update: “git pull” in the clone, or a ZIP downloaded from GitHub, then reload the extension.",
 });

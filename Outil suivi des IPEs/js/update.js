@@ -148,6 +148,39 @@
     return dir;
   }
 
+  // Écriture des fichiers. Chrome fait analyser chaque fichier écrit (Safe Browsing, antivirus de Windows) ;
+  // un fichier refusé fait échouer l'écriture (AbortError, comme une annulation). On s'arrête alors et on remet
+  // les fichiers déjà remplacés dans leur état d'origine, pour ne pas laisser un mélange de deux versions.
+  async function install(dir, files) {
+    const done = [];
+    for (const f of files) {
+      try { await writeFile(dir, f.path, f.bytes); done.push(f); }
+      catch (e) {
+        let restored = 0;
+        for (const g of done.reverse()) {
+          try {
+            if (g.old) await writeFile(dir, g.path, g.old);
+            else {
+              const parts = g.path.split('/');
+              let d = dir;
+              for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+              await d.removeEntry(parts.at(-1));
+            }
+            restored++;
+          } catch { /* fichier laissé dans la nouvelle version */ }
+        }
+        const left = done.length - restored;
+        const err = new Error(
+          t("Écriture de {f} refusée par Chrome ou l'antivirus de Windows ({e}).", { f: f.path, e: (e && (e.message || e.name)) || e }) + ' ' +
+          (left ? t('{n} fichier(s) déjà remplacé(s) n\'ont pas pu être remis à l\'état d\'origine : mets à jour à la main.', { n: left })
+                : t('Aucun fichier modifié, la version {v} reste installée.', { v: localVersion() })) + ' ' +
+          t('Mise à jour manuelle : « git pull » dans le clone, ou ZIP téléchargé depuis GitHub, puis recharger l\'extension.'));
+        err.name = 'WriteBlocked';
+        throw err;
+      }
+    }
+  }
+
   // ---------- Mise à jour ----------
   let busy = false;
   async function update() {
@@ -171,7 +204,7 @@
       const changed = [];
       for (const f of remote) {
         const local = await readFile(dir, f.path);
-        if (!local || ((await gitSha(local)) !== f.sha && (await gitSha(toLF(local))) !== f.sha)) changed.push(f);
+        if (!local || ((await gitSha(local)) !== f.sha && (await gitSha(toLF(local))) !== f.sha)) changed.push({ ...f, old: local });
       }
       if (!changed.length) { setStatus(t('À jour (version {v})', { v: localVersion() }), 'ok'); return; }
 
@@ -210,7 +243,7 @@
 
       setStatus(t('Installation…'));
       files.sort((a, b) => (a.path === 'manifest.json') - (b.path === 'manifest.json')); // manifest en dernier
-      for (const f of files) await writeFile(dir, f.path, f.bytes);
+      await install(dir, files);
 
       setStatus(t('Version {nv} installée, redémarrage…', { nv: newVersion }), 'ok');
       await chrome.storage.local.set({ reopenAfterUpdate: true }); // background.js rouvre l'application

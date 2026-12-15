@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.21.1)
+# IPE Builder – extension Chrome (prototype v0.21.2)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -217,3 +217,7 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
 - Bouton « Mettre à jour » : le choix du dossier accepte aussi le dossier qui contient « Outil suivi des IPEs » (la racine du dépôt, ou le dossier d'un ZIP téléchargé depuis GitHub) ; le bon sous-dossier est trouvé automatiquement, jusqu'à deux niveaux.
 - Une copie plus ancienne que la version utilisée par Chrome (ex. un ancien téléchargement) est refusée, avec le chemin à choisir. Un dossier mémorisé dans ce cas est oublié et redemandé.
 - Les messages d'erreur indiquent le nom du dossier choisi.
+
+## Correctif v0.21.2
+
+- Bouton « Mettre à jour » : quand Chrome ou l'antivirus de Windows refuse d'écrire un fichier, le message l'indique (« Écriture de … refusée ») au lieu de « Mise à jour annulée ». La mise à jour s'arrête et les fichiers déjà remplacés sont remis dans leur état d'origine, pour ne pas laisser un mélange de deux versions. Mettre alors à jour à la main : « git pull » dans le clone, ou ZIP téléchargé depuis GitHub, puis recharger l'extension.
