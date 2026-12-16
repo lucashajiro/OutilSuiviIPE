@@ -144,6 +144,7 @@
             <div id="corr-picks" class="picks"></div>
           </div>
           <span class="muted small">Fais glisser la zone bleutée du graphique de droite pour déplacer la période ; tire ses bords pour la redimensionner.</span>
+          <span class="muted small zoom-hint">Zoom : <b>Ctrl + molette</b> sur le graphique, puis glisser hors de la zone pour se déplacer. Ctrl + molette arrière pour revenir à tout l'historique.</span>
         </div>
         <div class="row filter-bar">
           <label>Écart max. à la droite <input id="rmse-k" type="number" min="10" step="10" value="200" class="num"> % de la RMSE</label>
@@ -231,6 +232,7 @@
         <div class="row space"><h2>Période de référence et points exclus</h2>
           <label>Axe secondaire <select id="fit-y2"></select></label></div>
         <p class="muted small">Toute la consommation choisie. Zone bleutée = période de référence : fais-la glisser ou tire ses bords. Barres grises = périodes exclues pour cette consommation (clic pour exclure / réinclure, mêmes exclusions que dans Corrélations). Le modèle se recalcule automatiquement.</p>
+        <p><span class="muted small zoom-hint">Zoom : <b>Ctrl + molette</b> sur le graphique, puis glisser hors de la zone pour se déplacer. Ctrl + molette arrière pour revenir à tout l'historique.</span></p>
         <div class="chart-box short"><canvas id="chart-ref-bars"></canvas></div>
       </div>
       <div class="card">
@@ -372,6 +374,7 @@
       <div class="card">
         <h2>Avant, pendant et après l'action</h2>
         <p class="muted small">Barres = consommation réelle : turquoise sur la référence de l'IPE, orange pendant les travaux (zone hachurée), vert sur les périodes de suivi retenues (fais glisser la zone verte ou tire ses bords), vert pâle sur les périodes de suivi écartées, gris ailleurs. Ligne violette = consommation attendue sans l'action. Ligne verte pointillée = objectif si des économies prévues sont saisies. Courbe noire = économies cumulées (axe de droite).</p>
+        <p><span class="muted small zoom-hint">Zoom : <b>Ctrl + molette</b> sur le graphique, puis glisser hors de la zone pour se déplacer. Ctrl + molette arrière pour revenir à tout l'historique.</span></p>
         <div class="chart-box tall"><canvas id="chart-action"></canvas></div>
       </div>
       <div class="card">

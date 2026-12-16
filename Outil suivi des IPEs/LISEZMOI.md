@@ -1,4 +1,4 @@
-# IPE Builder – extension Chrome (prototype v0.21.0)
+# IPE Builder – extension Chrome (prototype v0.22.0)
 
 ## Installer l'extension dans Chrome (2 minutes)
 
@@ -211,3 +211,8 @@ Préparation du suivi des IPE dans la supervision du back-office Smart Impulse, 
   - Chaque ligne va dans la période des données qui contient sa date. Le fichier doit être au même pas de temps que les données : un fichier plus fin (plusieurs lignes dans une même période) ou plus large (mensuel pour des données journalières) est refusé.
   - Les colonnes ajoutées sont des facteurs d'influence par défaut (rôle modifiable), marquées « (ajoutée) » et supprimables (✕) dans le tableau des colonnes. Une colonne ajoutée du même nom est remplacée ; une colonne déjà présente dans les données importées n'est pas ajoutée.
   - Elles sont conservées et réappliquées aux imports suivants de la même installation, au pas de temps où elles ont été ajoutées.
+
+## Nouveautés v0.22
+
+- **Barres visibles en données journalières ou hebdomadaires** : sur les graphiques avec beaucoup de périodes, les barres de consommation disparaissaient (bordure transparente dessinée à l'intérieur de barres de moins d'un pixel, et espace entre les barres). Au-delà de 120 périodes affichées, les barres sont désormais jointives et forment une surface pleine.
+- **Zoom sur les frises des onglets Corrélations, Modèle & SER et Actions**, comme dans l'onglet Suivi : Ctrl + molette sur le graphique (ou pincement sur un pavé tactile), centré sur le curseur. Glisser hors de la zone de période pour se déplacer ; Ctrl + molette arrière pour revenir à tout l'historique. La zone de période se déplace et se redimensionne comme avant, et un clic sur une barre l'exclut toujours. Le zoom revient à tout l'historique au chargement de nouvelles données.

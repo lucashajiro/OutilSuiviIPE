@@ -208,3 +208,4 @@ label.grow input, label.grow select { flex: 1; min-width: 0; }
 #act-ref { margin: -4px 0 0; }
 .model-eq { font-size: 12px; margin-top: 3px; color: var(--text, #212b36); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .model-item.other-site .model-eq { color: #9aa7b1; }
+.zoom-hint { display: block; margin-top: 2px; }

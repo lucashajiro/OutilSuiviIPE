@@ -223,4 +223,6 @@ I18n.add('en', {
   "Ajouter des colonnes (CSV)": "Add columns (CSV)",
   "Ajouter aux données chargées": "Add to the loaded data",
   "« Importer » remplace les données. « Ajouter » complète les données chargées (ex. depuis le dashboard) avec tes propres facteurs d'influence (occupation, production…). Le fichier doit être au même pas de temps que les données : chaque ligne va dans la période qui contient sa date. Les colonnes ajoutées sont reprises aux imports suivants de la même installation.": "“Import” replaces the data. “Add” completes the loaded data (e.g. from the dashboard) with your own relevant variables (occupancy, production…). The file must have the same time step as the data: each row goes in the period that contains its date. Added columns are kept on later imports of the same installation.",
+  // Zoom des frises (v0.22)
+  "sur le graphique, puis glisser hors de la zone pour se déplacer. Ctrl + molette arrière pour revenir à tout l'historique.": "on the chart, then drag outside the area to pan. Ctrl + mouse wheel backwards to return to the full history.",
 });

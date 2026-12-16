@@ -386,6 +386,7 @@
       }).filter(Boolean);
     }
     state.ds = ds;
+    Object.keys(zooms).forEach(k => { delete zooms[k]; }); // nouvelles données : graphiques dézoomés
     ['corr-from', 'corr-to', 'ref-from', 'ref-to', 'suivi-from', 'suivi-to'].forEach(id => { $(id).innerHTML = ''; });
     state.fit = null;
     enrich();
@@ -691,6 +692,25 @@
     if (kind === 'act') { actionFormChanged(true); }
   }
 
+  // ---------- Zoom des frises (Corrélations, Modèle, Actions) : indices affichés, null = tout l'historique ----------
+  const zooms = {};
+  function makeZoom(key) {
+    const z = {
+      zoomed: () => !!zooms[key],
+      view: () => zooms[key] || [0, state.ds.rows.length - 1],
+      set: v => {
+        zooms[key] = clampZoom(v);
+        const c = charts[key]; if (!c) return;
+        c.options.scales.x.min = zooms[key] ? zooms[key][0] : undefined;
+        c.options.scales.x.max = zooms[key] ? zooms[key][1] : undefined;
+        c.update('none');
+      },
+      at: (idx, zoomIn) => zoomAt(z, idx, zoomIn),
+      pan: d => { if (zooms[key]) { const [lo, hi] = z.view(); z.set([lo + d, hi + d]); } },
+    };
+    return z;
+  }
+
   // ---------- Frise temporelle avec fenêtre glissable ----------
   const timelines = {
     bars: {
@@ -703,6 +723,7 @@
         const i = date == null || !state.corrPts ? -1 : state.corrPts.findIndex(p => p.date === date);
         setActive(charts.scatter, i < 0 ? null : i);
       },
+      zoom: makeZoom('bars'),
     },
     ref: {
       canvas: 'chart-ref-bars', kind: 'ref', label: t('Référence'), clickable: true,
@@ -711,6 +732,7 @@
       ignored: r => !!$('model-nonzero').value && val(r, $('model-nonzero').value) === 0,
       changed: () => { if (state.fit) fitModel(); },
       hover: () => {},
+      zoom: makeZoom('ref'),
     },
     suivi: {
       canvas: 'chart-suivi', kind: 'suivi', label: t('Suivi'), clickable: false, fill: 'rgba(123,198,34,0.14)', edge: '#6aae1c',
@@ -722,6 +744,7 @@
       canvas: 'chart-action', kind: 'act', label: t('Suivi'), clickable: false, fill: 'rgba(123,198,34,0.14)', edge: '#6aae1c',
       changed: () => actionFormChanged(false),
       hover: () => {},
+      zoom: makeZoom('action'),
     },
   };
   Object.values(timelines).forEach(tl => { tl.range = () => getRange(tl.kind); tl.set = (a, b) => setRange(tl.kind, a, b); });
@@ -785,7 +808,9 @@
     const datasets = [{
       type: 'bar', label: label(y), data: rows.map(r => val(r, y)), order: 1,
       backgroundColor: ctx => color(ctx.dataIndex), hoverBackgroundColor: HILITE,
-      borderColor: rows.map(r => (r.excluded ? '#c9d2d9' : 'transparent')), borderWidth: 1,
+      // Bordure seulement pour les périodes incomplètes : Chart.js la dessine à l'intérieur de la barre,
+      // ce qui effaçait les barres de moins d'un pixel (données journalières)
+      borderColor: rows.map(r => (r.excluded ? '#c9d2d9' : 'transparent')), borderWidth: rows.map(r => (r.excluded ? 1 : 0)),
     }];
     if (f2) datasets.push(y2Dataset(f2, rows));
     const opts = {
@@ -803,6 +828,7 @@
       scales: { y: { title: { display: true, text: label(y) }, ticks: { callback: v => autoFmt(v) } }, x: { ticks: { autoSkip: true, maxRotation: 60 } } },
     };
     if (f2) opts.scales.y2 = { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: label(f2) }, ticks: { callback: v => autoFmt(v) } };
+    if (tl.zoom) { const z = tl.zoom.view(); if (tl.zoom.zoomed()) { opts.scales.x.min = z[0]; opts.scales.x.max = z[1]; } }
     makeChart(key, $(tl.canvas), { data: { labels: rows.map(r => periodLabel(r.date)), datasets }, plugins: [windowPlugin], options: opts });
     charts[key].$tl = key;
     bindTimelineMouse(key);
@@ -1546,13 +1572,15 @@
   // Déclaration de fonction (et non const) : référencée par `timelines`, construit au chargement du script
   function suiviView() { return state.suiviZoom || [0, state.ds.rows.length - 1]; }
   // Molette (avec Ctrl, ou pincement sur pavé tactile) : zoom centré sur le curseur
-  function zoomSuiviAt(idx, zoomIn) {
-    const [lo, hi] = suiviView(), len = hi - lo + 1, n = state.ds.rows.length;
+  function zoomSuiviAt(idx, zoomIn) { zoomAt({ view: suiviView, set: setSuiviZoom }, idx, zoomIn); }
+  // Zoom centré sur la période idx : z.view() = [début, fin] affichés, z.set([début, fin])
+  function zoomAt(z, idx, zoomIn) {
+    const [lo, hi] = z.view(), len = hi - lo + 1, n = state.ds.rows.length;
     let nl = Math.round(len * (zoomIn ? 0.8 : 1.25));
     if (nl === len) nl += zoomIn ? -1 : 1;
     nl = Math.max(Math.min(8, n), Math.min(n, nl));
     const nlo = Math.round(idx - ((idx - lo) / len) * nl);
-    setSuiviZoom([nlo, nlo + nl - 1]);
+    z.set([nlo, nlo + nl - 1]);
   }
   function panSuivi(delta) {
     const [lo, hi] = suiviView();
@@ -2066,7 +2094,8 @@
     opts.events = ['mousemove', 'mouseout'];
     opts.animation = false;
     opts.scales.y2.title = { display: true, text: t('Économies cumulées ({u})', { u }) };
-    opts.scales.x = { ticks: { autoSkip: true, maxRotation: 60 } };
+    const az = timelines.action.zoom;
+    opts.scales.x = { min: az.zoomed() ? az.view()[0] : undefined, max: az.zoomed() ? az.view()[1] : undefined, ticks: { autoSkip: true, maxRotation: 60 } };
     opts.plugins.legend = { labels: { generateLabels: chart => {
       const hidden = !chart.isDatasetVisible(0);
       const real = [[t('Réel · référence'), '#00B4B7'], [t('Réel · travaux'), IMPL_COLOR], [t('Réel · suivi'), SAVE], [t('Réel · hors périodes'), '#d3dadf']]
@@ -2252,6 +2281,16 @@
     Chart.defaults.plugins.legend.labels.usePointStyle = true;
     Chart.defaults.datasets.bar.categoryPercentage = 0.94;
     Chart.defaults.datasets.bar.barPercentage = 0.94;
+    // Beaucoup de barres affichées (jour, semaine) : barres jointives, sinon l'espace entre elles les rend invisibles
+    Chart.register({ id: 'denseBars', beforeUpdate(chart) {
+      const x = chart.options.scales && chart.options.scales.x, n = (chart.data.labels || []).length;
+      const shown = (x && x.max != null ? x.max : n - 1) - (x && x.min != null ? x.min : 0) + 1;
+      chart.data.datasets.forEach(d => {
+        if (d.type !== 'bar') return;
+        d.barPercentage = shown > 120 ? 1 : undefined;
+        d.categoryPercentage = shown > 120 ? 1 : undefined;
+      });
+    } });
     bind();
     state.settings = { crit: 'ipmvp', ...((await store.get('settings')) || {}) };
     state.models = (await store.get('models')) || [];
